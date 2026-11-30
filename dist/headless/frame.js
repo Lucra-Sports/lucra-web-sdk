@@ -56,8 +56,9 @@ const PANEL_WIDTH = `width:min(${POPUP_WIDTH}px,100%);`;
 // 96px is the gap the bottom drawer in Lucra's web app leaves above it (6rem
 // there). Pixels, because rem would follow the host page's font size.
 const SHEET_HEIGHT = "calc(100% - 96px)";
-// Measured for its height, the page's bottom safe area inset, then removed.
-const PROBE_CSS = "position:fixed;bottom:0;left:0;width:0;height:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none;";
+// Its computed bottom padding is the page's bottom safe area inset. Only that padding is read,
+// so the page's own rules for a div's box, size, or display cannot change the result.
+const PROBE_CSS = "position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom);";
 // The host and frame styles for full screen or a modal, on a wide or a narrow window.
 function layout(presentation, wide) {
     if (presentation === "modal" && wide) {
@@ -273,9 +274,9 @@ export function createDomFrame(origin, fallbackMs = CONTENT_HEIGHT_FALLBACK_MS) 
             const probe = document.createElement("div");
             probe.style.cssText = PROBE_CSS;
             document.body.appendChild(probe);
-            const height = probe.getBoundingClientRect().height;
+            const inset = parseFloat(getComputedStyle(probe).paddingBottom);
             probe.remove();
-            return Number.isFinite(height) && height > 0 ? Math.ceil(height) : 0;
+            return Number.isFinite(inset) && inset > 0 ? Math.ceil(inset) : 0;
         },
         destroy() {
             destroyed = true;

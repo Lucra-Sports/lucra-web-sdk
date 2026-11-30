@@ -28,6 +28,14 @@ type FakeElement = {
   removeAttribute(name: string): void;
 };
 
+// Like a browser, only an element in the body whose bottom padding is the inset.
+function isProbe(element: FakeElement) {
+  return (
+    element.parent === dom.body &&
+    element.style.cssText.includes("padding-bottom:env(safe-area-inset-bottom);")
+  );
+}
+
 function makeElement(tag: string): FakeElement {
   const element: FakeElement = {
     tag,
@@ -40,13 +48,9 @@ function makeElement(tag: string): FakeElement {
     children: [],
     parent: null,
     focus: mock(() => {}),
-    // Like a browser, only an element laid out in the body with the bottom
-    // inset as its height measures it.
+    // Host styles can inflate the probe's box, so its height is not the inset.
     getBoundingClientRect() {
-      const probe =
-        element.parent === dom.body &&
-        element.style.cssText.includes("height:env(safe-area-inset-bottom);");
-      return { height: probe ? dom.bottomInset : 0 };
+      return { height: isProbe(element) ? dom.bottomInset + 32 : 0 };
     },
     appendChild(child) {
       child.parent = element;
@@ -103,6 +107,7 @@ type FakeDom = {
 const saved = {
   window: (globalThis as { window?: unknown }).window,
   document: (globalThis as { document?: unknown }).document,
+  getComputedStyle: (globalThis as { getComputedStyle?: unknown }).getComputedStyle,
 };
 let dom: FakeDom;
 
@@ -136,6 +141,9 @@ beforeEach(() => {
     matchMedia,
   };
   (globalThis as { document?: unknown }).document = document;
+  (globalThis as { getComputedStyle?: unknown }).getComputedStyle = (element: FakeElement) => ({
+    paddingBottom: `${isProbe(element) ? dom.bottomInset : 0}px`,
+  });
   dom = {
     body,
     focused,
@@ -151,6 +159,7 @@ beforeEach(() => {
 afterEach(() => {
   (globalThis as { window?: unknown }).window = saved.window;
   (globalThis as { document?: unknown }).document = saved.document;
+  (globalThis as { getComputedStyle?: unknown }).getComputedStyle = saved.getComputedStyle;
 });
 
 const host = () => dom.body.children[0];
@@ -584,6 +593,17 @@ describe("createDomFrame: safeAreaInsetBottom", () => {
     dom.bottomInset = 34;
     expect(frame.safeAreaInsetBottom()).toBe(34);
     expect(dom.body.children.length).toBe(1);
+  });
+
+  it("reads the probe's bottom padding, not its box, which host styles can inflate", () => {
+    const frame = createDomFrame(ORIGIN);
+    dom.bottomInset = 34;
+    const probe = dom.document.createElement("div");
+    probe.style.cssText = "padding-bottom:env(safe-area-inset-bottom);";
+    dom.body.appendChild(probe);
+    expect(probe.getBoundingClientRect().height).toBe(66);
+    probe.remove();
+    expect(frame.safeAreaInsetBottom()).toBe(34);
   });
 
   it("is 0 where the page reports no inset or has no body", () => {
