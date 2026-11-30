@@ -21,11 +21,20 @@ type FakeElement = {
     location: { replace: ReturnType<typeof mock> };
   };
   focus: ReturnType<typeof mock>;
+  getBoundingClientRect(): { height: number };
   appendChild(child: FakeElement): void;
   remove(): void;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
 };
+
+// Like a browser, only an element in the body whose bottom padding is the inset.
+function isProbe(element: FakeElement) {
+  return (
+    element.parent === dom.body &&
+    element.style.cssText.includes("padding-bottom:env(safe-area-inset-bottom);")
+  );
+}
 
 function makeElement(tag: string): FakeElement {
   const element: FakeElement = {
@@ -39,6 +48,10 @@ function makeElement(tag: string): FakeElement {
     children: [],
     parent: null,
     focus: mock(() => {}),
+    // Host styles can inflate the probe's box, so its height is not the inset.
+    getBoundingClientRect() {
+      return { height: isProbe(element) ? dom.bottomInset + 32 : 0 };
+    },
     appendChild(child) {
       child.parent = element;
       element.children.push(child);
@@ -87,11 +100,14 @@ type FakeDom = {
   // list matchMedia returned keeps its own listeners, as in a browser.
   media: { matches: boolean; lists: Listeners[] };
   matchMedia: ReturnType<typeof mock>;
+  // The page's bottom safe area inset, in CSS pixels.
+  bottomInset: number;
 };
 
 const saved = {
   window: (globalThis as { window?: unknown }).window,
   document: (globalThis as { document?: unknown }).document,
+  getComputedStyle: (globalThis as { getComputedStyle?: unknown }).getComputedStyle,
 };
 let dom: FakeDom;
 
@@ -125,12 +141,25 @@ beforeEach(() => {
     matchMedia,
   };
   (globalThis as { document?: unknown }).document = document;
-  dom = { body, focused, windowListeners, documentListeners, document, media, matchMedia };
+  (globalThis as { getComputedStyle?: unknown }).getComputedStyle = (element: FakeElement) => ({
+    paddingBottom: `${isProbe(element) ? dom.bottomInset : 0}px`,
+  });
+  dom = {
+    body,
+    focused,
+    windowListeners,
+    documentListeners,
+    document,
+    media,
+    matchMedia,
+    bottomInset: 0,
+  };
 });
 
 afterEach(() => {
   (globalThis as { window?: unknown }).window = saved.window;
   (globalThis as { document?: unknown }).document = saved.document;
+  (globalThis as { getComputedStyle?: unknown }).getComputedStyle = saved.getComputedStyle;
 });
 
 const host = () => dom.body.children[0];
@@ -443,8 +472,7 @@ describe("createDomFrame: modal and sheet", () => {
       "padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);";
     const SHEET_PANEL =
       PANEL +
-      "box-sizing:border-box;width:min(430px,100%);max-height:calc(100% - 96px);" +
-      "padding-bottom:env(safe-area-inset-bottom);border-radius:24px 24px 0 0;";
+      "width:min(430px,100%);max-height:calc(100% - 96px);border-radius:24px 24px 0 0;";
     const WAITING = {
       host: SHEET_HOST,
       iframe: SHEET_PANEL + "height:calc(100% - 96px);opacity:0;pointer-events:none;",
@@ -455,7 +483,7 @@ describe("createDomFrame: modal and sheet", () => {
     };
     const sized = (height: number) => ({
       host: SHEET_HOST,
-      iframe: SHEET_PANEL + `height:calc(${height}px + env(safe-area-inset-bottom));`,
+      iframe: SHEET_PANEL + `height:${height}px;`,
     });
     const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
     const afterFallback = () => sleep(FALLBACK_MS * 3);
@@ -479,6 +507,8 @@ describe("createDomFrame: modal and sheet", () => {
       expect(styles()).toEqual(sized(412));
       overlay.setContentHeight(500.5);
       expect(styles()).toEqual(sized(500.5));
+      // Lucra leaves the room for the bottom inset itself.
+      expect(iframe().style.cssText).not.toContain("safe-area-inset-bottom");
       expect(iframe().focus).toHaveBeenCalledTimes(1);
       // The same at every width.
       expect(dom.matchMedia).toHaveBeenCalledTimes(0);
@@ -551,6 +581,40 @@ describe("createDomFrame: modal and sheet", () => {
       frame.openOverlay("fullScreen").setContentHeight(412);
       expect(styles()).toEqual(FULL_SCREEN);
     });
+  });
+});
+
+describe("createDomFrame: safeAreaInsetBottom", () => {
+  it("measures the page's bottom inset in whole CSS pixels and removes its probe", () => {
+    const frame = createDomFrame(ORIGIN);
+    frame.mount(URL_1);
+    dom.bottomInset = 33.2;
+    expect(frame.safeAreaInsetBottom()).toBe(34);
+    dom.bottomInset = 34;
+    expect(frame.safeAreaInsetBottom()).toBe(34);
+    expect(dom.body.children.length).toBe(1);
+  });
+
+  it("reads the probe's bottom padding, not its box, which host styles can inflate", () => {
+    const frame = createDomFrame(ORIGIN);
+    dom.bottomInset = 34;
+    const probe = dom.document.createElement("div");
+    probe.style.cssText = "padding-bottom:env(safe-area-inset-bottom);";
+    dom.body.appendChild(probe);
+    expect(probe.getBoundingClientRect().height).toBe(66);
+    probe.remove();
+    expect(frame.safeAreaInsetBottom()).toBe(34);
+  });
+
+  it("is 0 where the page reports no inset or has no body", () => {
+    const frame = createDomFrame(ORIGIN);
+    expect(frame.safeAreaInsetBottom()).toBe(0);
+    expect(dom.body.children.length).toBe(0);
+    dom.bottomInset = Number.NaN;
+    expect(frame.safeAreaInsetBottom()).toBe(0);
+    dom.bottomInset = 34;
+    dom.document.body = null;
+    expect(frame.safeAreaInsetBottom()).toBe(0);
   });
 });
 
@@ -639,6 +703,7 @@ describe("page helpers", () => {
     frame.onMessage(() => {})();
     frame.openOverlay("fullScreen").close();
     frame.openOverlay("sheet").setContentHeight(412);
+    expect(frame.safeAreaInsetBottom()).toBe(0);
     frame.destroy();
     expect(() => frame.openPopup(URL_1)).toThrow();
   });
