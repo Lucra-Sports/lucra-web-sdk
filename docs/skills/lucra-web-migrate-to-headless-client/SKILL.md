@@ -192,10 +192,14 @@ never match. Replace every one from the step 1 list with `isLucraError(error)` a
 - `popup().deposit()` and the deprecated `deposit()` on `open()`, `redirect()`, or `dialog()`
   become `lucra.present.addFunds()`. Call it first in a click handler, with no `await` before it,
   or it rejects with `POPUP_BLOCKED`. The deprecated routes did not need a click, so move those
-  calls into one. If the handler awaited a login or funds check before the deposit, read both
-  synchronously from `lucra.auth.getState()` instead. `addFunds()` rejects with
-  `NOT_LOGGED_IN` when the status is `"loggedOut"`: show `lucra.present.login()` then, and let
-  the user click Add Funds again once logged in.
+  calls into one.
+- If the handler awaited a login or funds check before the deposit, decide from
+  `lucra.auth.getState()` instead, with no `await`. Enable Add Funds only while the status is
+  `"loggedIn"`: `addFunds()` rejects with `NOT_LOGGED_IN` when logged out, and during
+  `"loading"` it opens the window before anyone knows who is logged in. When logged out, show
+  `lucra.present.login()`, and let the user click Add Funds again after it. `user` can be
+  `null` and `balance` can be missing: when the balance is unknown, start the change instead,
+  and offer Add Funds for a new click if it rejects with `INSUFFICIENT_FUNDS`.
 - `onClose(result)` becomes the promise's result. `status` is `"completed"`, `"failed"`,
   `"dismissed"`, or `"alreadyOpen"`, and only `"completed"` and `"failed"` carry a `message`.
   Show your success message only for `"completed"`, and `message` only as text, never as HTML.
