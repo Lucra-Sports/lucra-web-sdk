@@ -56,6 +56,7 @@ export enum LucraClientMessageType {
   claimAchievementResponse = "claimAchievementResponse",
   markAchievementViewedResponse = "markAchievementViewedResponse",
   updateUserResponse = "updateUserResponse",
+  submitDemographicsResponse = "submitDemographicsResponse",
   userMatchupsResponse = "userMatchupsResponse",
   userMatchupsByTypeStatusResponse = "userMatchupsByTypeStatusResponse",
   minigamesResponse = "minigamesResponse",
@@ -91,6 +92,7 @@ export enum MessageTypeToLucraClient {
   claimAchievementRequest = "claimAchievementRequest",
   markAchievementViewedRequest = "markAchievementViewedRequest",
   updateUserRequest = "updateUserRequest",
+  submitDemographicsRequest = "submitDemographicsRequest",
   userMatchupsRequest = "userMatchupsRequest",
   userMatchupsByTypeStatusRequest = "userMatchupsByTypeStatusRequest",
   minigamesRequest = "minigamesRequest",
@@ -449,6 +451,18 @@ export type LucraMarkAchievementViewedResult = LucraMarkAchievementViewedBody;
 export type LucraUpdateUserBody = SDKClientUser;
 // Empty: the details are not sent back.
 export type LucraUpdateUserResult = Record<string, never>;
+// What Lucra's demographics form collects.
+export type LucraSubmitDemographicsBody = {
+  dobDay: number;
+  dobMonth: number;
+  dobYear: number;
+  email: string;
+  zip?: string;
+  firstName?: string;
+  lastName?: string;
+};
+// Empty: the demographics are not sent back.
+export type LucraSubmitDemographicsResult = Record<string, never>;
 
 // A reward the user won in a tournament. matchupId is the tournament it was won in.
 export type LucraUserTournamentReward = {

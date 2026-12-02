@@ -114,6 +114,7 @@ export function createClient(
       isLoggedIn: auth.isLoggedIn,
       logout: auth.logout,
       updateUser: api.auth.updateUser,
+      submitDemographics: api.auth.submitDemographics,
     },
     tournaments: api.tournaments,
     matchups: { ...api.matchups, watch: watch.watch },

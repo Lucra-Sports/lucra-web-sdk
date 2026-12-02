@@ -16,6 +16,7 @@ const CREATE_INPUT = {
   atStake: { type: "CASH" as const, amount: 5 },
   playStyle: "FREE_FOR_ALL" as const,
 };
+const DEMOGRAPHICS = { dobDay: 12, dobMonth: 4, dobYear: 1990, email: "player@example.com" };
 
 function setup(overrides: Partial<Timeouts> = {}) {
   const frame = createFakeFrame();
@@ -101,6 +102,7 @@ describe("createApi: reads", () => {
       () => api.achievements.list(),
       () => api.achievements.markViewed("a1"),
       () => api.auth.updateUser({ email: "ada@example.com" }),
+      () => api.auth.submitDemographics(DEMOGRAPHICS),
       () => api.matchups.searchByMetadata({}),
       () => api.rewards.list(),
       () => api.matchups.list({ limit: 5 }),
@@ -115,6 +117,7 @@ describe("createApi: reads", () => {
     expect(count(frame, "achievementsRequest")).toBe(0);
     expect(count(frame, "markAchievementViewedRequest")).toBe(0);
     expect(count(frame, "updateUserRequest")).toBe(0);
+    expect(count(frame, "submitDemographicsRequest")).toBe(0);
     expect(count(frame, "searchMatchupsByMetadataRequest")).toBe(0);
     expect(count(frame, "userTournamentRewardsRequest")).toBe(0);
     expect(count(frame, "userMatchupsRequest")).toBe(0);
@@ -340,6 +343,105 @@ describe("createApi: reads", () => {
     expect(error.code).toBe("API_ERROR");
     expect(error.source).toBe("lucra");
     expect(error.outcomeUnknown).toBe(false);
+  });
+
+  it("sends the demographics in a submitDemographicsRequest and resolves with nothing", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const input = { ...DEMOGRAPHICS, zip: "10001", firstName: "Pat", lastName: "Lee" };
+    const submit = api.auth.submitDemographics(input);
+    await tick();
+    expect(frame.lastPosted("submitDemographicsRequest")?.body).toStrictEqual(input);
+    frame.answer("submitDemographicsRequest", "submitDemographicsResponse", {});
+    expect(await submit).toBeUndefined();
+  });
+
+  it("sends only the demographics fields it knows", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const submit = api.auth.submitDemographics({
+      ...DEMOGRAPHICS,
+      zip: null,
+      firstName: undefined,
+      lastName: "Lee",
+      phoneNumber: "5550100000",
+    } as never);
+    await tick();
+    expect(frame.lastPosted("submitDemographicsRequest")?.body).toStrictEqual({
+      ...DEMOGRAPHICS,
+      lastName: "Lee",
+    });
+    frame.answer("submitDemographicsRequest", "submitDemographicsResponse", {});
+    await submit;
+  });
+
+  it("rejects bad submitDemographics input with INVALID_ARGUMENT before anything is sent", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const notAnObject = "lucra.auth.submitDemographics() takes { dobDay, dobMonth, dobYear, email }.";
+    const cases: [unknown, string][] = [
+      [undefined, notAnObject],
+      [null, notAnObject],
+      ["player@example.com", notAnObject],
+      [[], notAnObject],
+      [{ ...DEMOGRAPHICS, dobDay: undefined }, "dobDay must be a whole number."],
+      [{ ...DEMOGRAPHICS, dobDay: 12.5 }, "dobDay must be a whole number."],
+      [{ ...DEMOGRAPHICS, dobMonth: "4" }, "dobMonth must be a whole number."],
+      [{ ...DEMOGRAPHICS, dobYear: null }, "dobYear must be a whole number."],
+      [{ ...DEMOGRAPHICS, dobYear: Number.NaN }, "dobYear must be a whole number."],
+      [{ ...DEMOGRAPHICS, email: undefined }, "email must be a non empty string."],
+      [{ ...DEMOGRAPHICS, email: "" }, "email must be a non empty string."],
+      [{ ...DEMOGRAPHICS, email: 42 }, "email must be a non empty string."],
+      [{ ...DEMOGRAPHICS, zip: 10001 }, "zip must be a string."],
+      [{ ...DEMOGRAPHICS, firstName: { first: "Pat" } }, "firstName must be a string."],
+      [{ ...DEMOGRAPHICS, lastName: ["Lee"] }, "lastName must be a string."],
+    ];
+    for (const [input, hint] of cases) {
+      const error = await caught(api.auth.submitDemographics(input as never));
+      expect(error.code).toBe("INVALID_ARGUMENT");
+      expect(error.hint).toBe(hint);
+    }
+    expect(count(frame, "submitDemographicsRequest")).toBe(0);
+  });
+
+  it("does not treat submitDemographics as a write, nor refuse it while a screen is open", async () => {
+    const { frame, activity, api } = setup();
+    await connectLoggedIn(frame);
+    const claim = api.achievements.claim("a1");
+    activity.screenOpen = true;
+    const submit = api.auth.submitDemographics(DEMOGRAPHICS);
+    await tick();
+    expect(count(frame, "submitDemographicsRequest")).toBe(1);
+    frame.answer("submitDemographicsRequest", "submitDemographicsResponse", {});
+    expect(await submit).toBeUndefined();
+    activity.screenOpen = false;
+    frame.answer("claimAchievementRequest", "claimAchievementResponse", { userAchievementId: "a1" });
+    expect(await claim).toBeUndefined();
+  });
+
+  it("rejects submitDemographics with Lucra's error and a known outcome", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const submit = caught(api.auth.submitDemographics(DEMOGRAPHICS));
+    await tick();
+    frame.answer("submitDemographicsRequest", "apiRequestError", {
+      code: "API_ERROR",
+      message: "You must be at least 21 years old to continue.",
+    });
+    const error = await submit;
+    expect(error.code).toBe("API_ERROR");
+    expect(error.message).toBe("You must be at least 21 years old to continue.");
+    expect(error.source).toBe("lucra");
+    expect(error.outcomeUnknown).toBe(false);
+  });
+
+  it("rejects submitDemographics with TIMEOUT and a known outcome when Lucra does not answer", async () => {
+    const { frame, api } = setup({ requestMs: 50 });
+    await connectLoggedIn(frame);
+    const error = await caught(api.auth.submitDemographics(DEMOGRAPHICS));
+    expect(error.code).toBe("TIMEOUT");
+    expect(error.outcomeUnknown).toBe(false);
+    expect(count(frame, "submitDemographicsRequest")).toBe(1);
   });
 
   it("lists rewards, sending tournamentId as matchupId", async () => {
@@ -764,6 +866,93 @@ describe("createApi: reads across a restart", () => {
     expect((await caught(refused.api.auth.updateUser({ email: "ada@example.com" }))).code).toBe(
       "CONNECTION_FAILED"
     );
+  });
+
+  it("does not send submitDemographics again after a restart", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const submit = caught(api.auth.submitDemographics(DEMOGRAPHICS));
+    await tick();
+    await connectLoggedIn(frame);
+    await tick();
+    expect(count(frame, "submitDemographicsRequest")).toBe(1);
+    const error = await submit;
+    expect(error.code).toBe("CONNECTION_RESET");
+    expect(error.outcomeUnknown).toBe(false);
+  });
+
+  it("does not wait for Lucra to start before submitDemographics", async () => {
+    const { frame, api } = setup();
+    const submit = caught(api.auth.submitDemographics(DEMOGRAPHICS));
+    await connectLoggedIn(frame);
+    expect(count(frame, "submitDemographicsRequest")).toBe(0);
+    const error = await submit;
+    expect(error.code).toBe("NOT_LOGGED_IN");
+    expect(error.hint).toBe(
+      'lucra.auth.submitDemographics() does not wait for a login. Call it once the status is "loggedIn".'
+    );
+  });
+
+  it("does not wait for the login check after a restart before submitDemographics", async () => {
+    const { frame, auth, api } = setup();
+    await connectLoggedIn(frame);
+    frame.deliver("initialized", { success: true });
+    await tick();
+    expect(auth.getState()).toMatchObject({ status: "loading", user: { id: "u1" } });
+    const submit = caught(api.auth.submitDemographics(DEMOGRAPHICS));
+    frame.answer("isLoggedInRequest", "isLoggedInResponse", { isLoggedIn: true });
+    frame.deliver("loginSuccess", { id: "user-b", username: "bo" });
+    await tick();
+    expect(count(frame, "submitDemographicsRequest")).toBe(0);
+    expect((await submit).code).toBe("NOT_LOGGED_IN");
+  });
+
+  it("does not send submitDemographics while Lucra restarts, though auth still shows the last user", async () => {
+    const { frame, session, auth, api } = setup();
+    await connectLoggedIn(frame);
+    session.restart(buildUrl(urls, HOME_PATH));
+    expect(auth.getState().status).toBe("loggedIn");
+    expect(session.status()).toBe("connecting");
+    const submit = caught(api.auth.submitDemographics(DEMOGRAPHICS));
+    expect(count(frame, "submitDemographicsRequest")).toBe(0);
+    expect((await submit).code).toBe("NOT_LOGGED_IN");
+  });
+
+  it("rejects submitDemographics with the connection error when Lucra is destroyed or did not start", async () => {
+    const destroyed = setup();
+    destroyed.session.destroy();
+    expect((await caught(destroyed.api.auth.submitDemographics(DEMOGRAPHICS))).code).toBe("DESTROYED");
+    const refused = setup();
+    refused.frame.deliver("initialized", { success: false });
+    expect((await caught(refused.api.auth.submitDemographics(DEMOGRAPHICS))).code).toBe(
+      "CONNECTION_FAILED"
+    );
+  });
+
+  it("rejects submitDemographics with DESTROYED when destroyed while it waits for an answer", async () => {
+    const { frame, session, api } = setup();
+    await connectLoggedIn(frame);
+    const submit = caught(api.auth.submitDemographics(DEMOGRAPHICS));
+    await tick();
+    session.destroy();
+    const error = await submit;
+    expect(error.code).toBe("DESTROYED");
+    expect(error.outcomeUnknown).toBe(false);
+    expect(count(frame, "submitDemographicsRequest")).toBe(1);
+  });
+
+  it("rejects submitDemographics with CONNECTION_RESET when the SDK restarts Lucra, and does not send it again", async () => {
+    const { frame, session, api } = setup();
+    await connectLoggedIn(frame);
+    const submit = caught(api.auth.submitDemographics(DEMOGRAPHICS));
+    await tick();
+    session.restart(buildUrl(urls, HOME_PATH));
+    const error = await submit;
+    expect(error.code).toBe("CONNECTION_RESET");
+    expect(error.outcomeUnknown).toBe(false);
+    await connectLoggedIn(frame);
+    await tick();
+    expect(count(frame, "submitDemographicsRequest")).toBe(1);
   });
 
   it("rejects CONNECTION_RESET when a second restart interrupts the same read", async () => {
