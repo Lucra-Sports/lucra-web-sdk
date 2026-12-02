@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [v1.29.0]
+
+### Added
+
+- **Preview:** `lucra.auth.submitDemographics(input)` on the headless client sends the date of birth, email, and optionally the zip and name that the host collected in its own form, and resolves once Lucra has saved them. New message types `submitDemographicsRequest` and `submitDemographicsResponse`. New types `LucraSubmitDemographicsInput` from `lucra-web-sdk/headless`, and `LucraSubmitDemographicsBody` and `LucraSubmitDemographicsResult` from `lucra-web-sdk/types`. Like `updateUser`, it does not wait for a login, is safe to repeat, and is not one of the one at a time changes. Where Lucra does not answer it yet, it rejects with `TIMEOUT` after 15 seconds. See [Submitting the user's demographics](3.0_headless_client.md#submitting-the-users-demographics).
+
 ## [v1.28.0]
 
 ### Added

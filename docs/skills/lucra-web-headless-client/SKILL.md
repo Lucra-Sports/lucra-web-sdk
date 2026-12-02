@@ -45,8 +45,8 @@ is unchanged by the preview.
 - **Create once, then call.** `createLucraClient(config)` returns at once and connects in the
   background. There is no `ready` and no init event: every call waits for Lucra on its own.
 - **Do not gate calls on auth.** A call that needs a user waits out `"loading"`, then rejects
-  with `NOT_LOGGED_IN` if nobody is logged in. `auth.updateUser()` is the exception: gate it on
-  `"loggedIn"`.
+  with `NOT_LOGGED_IN` if nobody is logged in. `auth.updateUser()` and
+  `auth.submitDemographics()` are the exception: gate them on `"loggedIn"`.
 - **Lucra stays hidden until `lucra.present.*`.** Everything else returns data for your own UI.
 - **Plan for screens with no exit.** Some Lucra screens have no exit control yet, and the SDK
   draws none. A screen covers or dims your page, so close it from your app with
@@ -108,11 +108,11 @@ login.
 
 | Works logged out | Needs a logged in user |
 | --- | --- |
-| `tournaments.list()`, `minigames.list()`, `matchups.get()`, `matchups.getDetails()`, `matchups.watch()`, `present.login()` | `tournaments.get()`, `tournaments.leaderboard()`, `matchups.searchByMetadata()`, `matchups.list()`, `matchups.listByTypeStatus()`, `achievements.list()`, `achievements.markViewed()`, `auth.updateUser()`, `rewards.list()`, every write, every other `present.*` screen |
+| `tournaments.list()`, `minigames.list()`, `matchups.get()`, `matchups.getDetails()`, `matchups.watch()`, `present.login()` | `tournaments.get()`, `tournaments.leaderboard()`, `matchups.searchByMetadata()`, `matchups.list()`, `matchups.listByTypeStatus()`, `achievements.list()`, `achievements.markViewed()`, `auth.updateUser()`, `auth.submitDemographics()`, `rewards.list()`, every write, every other `present.*` screen |
 
 `present.addFunds()` cannot wait out `"loading"`, so it rejects with `NOT_LOGGED_IN` only when
-the status is already `"loggedOut"`. `auth.updateUser()` does not wait either, and rejects with
-`NOT_LOGGED_IN` unless the status is already `"loggedIn"`.
+the status is already `"loggedOut"`. `auth.updateUser()` and `auth.submitDemographics()` do not
+wait either, and reject with `NOT_LOGGED_IN` unless the status is already `"loggedIn"`.
 
 **Checkpoint:** after `await lucra.present.login()` resolves `"completed"`,
 `getState().status` is `"loggedIn"` and `lucra.tournaments.get(tournamentId)` resolves.
@@ -169,8 +169,10 @@ Check with `isLucraError(error)`.
 - **`remediation`** names the `lucra.present` call that fixes it, for when you handle it
   yourself instead of with `lucra.withRemediation()`. Try the call again once if it resolves
   `"completed"`, and send a second failure to your own UI: for `demographics()` and `kyc()`,
-  `"completed"` only means the screen closed. `"addFunds"` needs a click, so show your own Add
-  Funds button instead of calling it from a `catch`.
+  `"completed"` only means the screen closed. For `"demographics"`, the app may instead collect
+  the details in its own form and call `lucra.auth.submitDemographics()`, then try again.
+  `"addFunds"` needs a click, so show your own Add Funds button instead of calling it from a
+  `catch`.
 - **`outcomeUnknown: true` means read back before retrying.** It is set on some failures of a
   write already sent to Lucra, such as a `TIMEOUT` or a `CONNECTION_RESET`. Branch on the flag,
   not on `code`. Never retry it automatically: read the matchup (or `claimedAt` after a claim),
@@ -178,12 +180,12 @@ Check with `isLucraError(error)`.
   it and are safe to repeat. One caveat: `rewards.list()` marks unviewed rewards as viewed, so a
   repeat with `viewed: false` may not return them again. `achievements.markViewed()` changes
   state but is not a write: it is safe to repeat and never sets it. The same goes for
-  `auth.updateUser()`, which also works while a screen shows. The SDK does not send it again
-  after a restart, so on `CONNECTION_RESET` call it again.
+  `auth.updateUser()` and `auth.submitDemographics()`, which also work while a screen shows.
+  The SDK does not send them again after a restart, so on `CONNECTION_RESET` call them again.
 - **A read waiting when Lucra restarts is sent again once by the SDK**, within the same 15
   seconds. Do not repeat it yourself. So `CONNECTION_RESET` mostly means a write: read back
   before you try again. A read gets it only when a second restart interrupts it.
-  `auth.updateUser()` is the exception above.
+  `auth.updateUser()` and `auth.submitDemographics()` are the exception above.
 
 Every code: [Errors](../../3.0_headless_client.md#errors).
 
