@@ -64,6 +64,7 @@ that it has none. The list is also the test plan for step 4.
 | Navigation: `sendMessage.navigate()`, the `navigationEvent` event, and `redirect()` to a screen in the row above | Nothing. `redirect().profile()`, `.wallet()`, and the other screens with a row in the table become `lucra.present` calls |
 | Lucra inside an element of your page: `open(element)` without `{ hidden: true }`, `show()`, `hide()`, `moveTo()` | Nothing embeds Lucra in your page. Screens cover it, or show as a modal or a sheet |
 | Share links: `setMatchupDeepLinkHandler()`, the `deepLink` event, `sendMessage.deepLinkResponse()` | A headless create makes no Lucra invite link. Share your own link with the `matchupId`, as in the [end to end flow](../../2.2_gyp_headless.md#end-to-end-flow), and load it with `lucra.matchups.get()` or `watch()` |
+| Closing the Add Funds window from your app: `close()` on the popup from `popup().deposit()` | Nothing. `lucra.present.dismiss()` does not close it |
 
 Then ask the user once, before you edit anything. Show them together:
 
@@ -191,13 +192,13 @@ never match. Replace every one from the step 1 list with `isLucraError(error)` a
 - `popup().deposit()` and the deprecated `deposit()` on `open()`, `redirect()`, or `dialog()`
   become `lucra.present.addFunds()`. Call it first in a click handler, with no `await` before it,
   or it rejects with `POPUP_BLOCKED`. The deprecated routes did not need a click, so move those
-  calls into one. If the handler awaits a login or funds check before the deposit, move that
-  check after `addFunds()`, or read it synchronously from `lucra.auth.getState()`.
+  calls into one. If the handler awaited a login or funds check before the deposit, read both
+  synchronously from `lucra.auth.getState()` instead. `addFunds()` rejects with
+  `NOT_LOGGED_IN` when the status is `"loggedOut"`: show `lucra.present.login()` then, and let
+  the user click Add Funds again once logged in.
 - `onClose(result)` becomes the promise's result. `status` is `"completed"`, `"failed"`,
   `"dismissed"`, or `"alreadyOpen"`, and only `"completed"` and `"failed"` carry a `message`.
   Show your success message only for `"completed"`, and `message` only as text, never as HTML.
-- Nothing closes the Add Funds window from your app: the popup's `close()` has no equivalent,
-  and `lucra.present.dismiss()` does not close it.
 
 ### Live matchups
 
