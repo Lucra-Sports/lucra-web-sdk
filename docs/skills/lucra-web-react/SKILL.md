@@ -8,7 +8,8 @@ description: >
   LucraProvider, each hook, screens tied to routes, live matchup details in a data library,
   reads and writes, server rendering and hydration, and troubleshooting such as a hook outside
   the provider, ERESOLVE, CANCELLED, POPUP_BLOCKED, and IN_PROGRESS. Not for LucraClient in a
-  React app: load lucra-web-starting-point for that. The client's own calls, errors, and screens
+  React app: load lucra-web-starting-point for that. To move a LucraClient React app to this
+  wrapper, also load lucra-web-migrate-to-headless-client. The client's own calls, errors, and screens
   are in lucra-web-headless-client.
 ---
 
