@@ -183,7 +183,8 @@ Check with `isLucraError(error)`.
   repeat with `viewed: false` may not return them again. `achievements.markViewed()` changes
   state but is not a write: it is safe to repeat and never sets it. The same goes for
   `auth.updateUser()` and `auth.submitDemographics()`, which also work while a screen shows.
-  The SDK does not send them again after a restart, so on `CONNECTION_RESET` call them again.
+  The SDK does not send them again after a restart. On `CONNECTION_RESET`, wait for
+  `"loggedIn"`, then call them again with the details of whoever is logged in.
 - **A read waiting when Lucra restarts is sent again once by the SDK**, within the same 15
   seconds. Do not repeat it yourself. So `CONNECTION_RESET` mostly means a write: read back
   before you try again. A read gets it only when a second restart interrupts it.
