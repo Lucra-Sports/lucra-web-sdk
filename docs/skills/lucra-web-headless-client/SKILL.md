@@ -3,7 +3,8 @@ name: lucra-web-headless-client
 description: >
   Use for any work with Lucra's preview headless client: code that imports createLucraClient
   from lucra-web-sdk/headless, uses its client (lucra.auth, lucra.tournaments, lucra.matchups,
-  lucra.present, LucraError), or migrates LucraClient code to it. Covers the preview status,
+  lucra.present, LucraError). To migrate LucraClient code to it, also load
+  lucra-web-migrate-to-headless-client. Covers the preview status,
   setup and config, how calls wait and fail, showing Lucra screens full screen, as a modal, or
   as a sheet, Add Funds, Games You Play create, accept, and cancel, and troubleshooting codes
   such as INVALID_CONFIG, CONNECTION_TIMEOUT, NOT_LOGGED_IN, IN_PROGRESS, SCREEN_OPEN,
@@ -27,8 +28,9 @@ This skill is the mental model for the preview headless client, `createLucraClie
 [Headless client (preview)](../../3.0_headless_client.md). For a new integration, use
 `LucraClient` unless the user asks for the preview headless client. This skill stands alone: do
 not load the `LucraClient` skills or reuse `LucraClient` patterns (`initialize`, `open()`,
-`ready`, `dialog()`, `client.api.*`). To migrate, follow
-[Coming from LucraClient](../../3.0_headless_client.md#coming-from-lucraclient) and remove every
+`ready`, `dialog()`, `client.api.*`). To migrate, load the skill
+`lucra-web-migrate-to-headless-client`, which follows
+[Coming from LucraClient](../../3.0_headless_client.md#coming-from-lucraclient) and removes every
 `LucraClient` call: the two cannot share a page. `LucraClient`, the root `lucra-web-sdk` export,
 is unchanged by the preview.
 

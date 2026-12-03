@@ -23,7 +23,8 @@ description: >
 
 This skill covers `LucraClient`'s `client.api.*` calls. For the preview headless client,
 `createLucraClient` from `lucra-web-sdk/headless`, load `lucra-web-headless-client` instead: it is
-a different client, and nothing in this skill applies to it.
+a different client, and nothing in this skill applies to it. To move `client.api.*` code to it,
+load `lucra-web-migrate-to-headless-client`.
 
 This skill is the mental model. The reference — every signature, payload shape, and error table —
 is [Headless on Web](../../2.0_headless.md), [Tournaments Headless](../../2.1_tournaments_headless.md),
