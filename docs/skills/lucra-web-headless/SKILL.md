@@ -146,7 +146,9 @@ write rejections are definite and which leave the outcome unknown:
 Use a [Lucra flow](../../1.3_lucraflows.md) instead when the step *is* Lucra's UI:
 
 - **Login, KYC, demographics, deposits/withdrawals, location grant** — compliance and payment
-  surfaces; they cannot be rebuilt headlessly and the SDK offers no headless equivalents.
+  surfaces; `LucraClient` offers no headless equivalents. The preview headless client can
+  [submit demographics](../../3.0_headless_client.md#submitting-the-users-demographics) from the
+  host's own form.
 - **Gameplay**: the game screens run in Lucra's UI (`dialog().matchupDetails(matchupId)`). GYP
   matchups can be created, accepted, and canceled headlessly, but they are played in Lucra.
 - **Anything with no `api.*` function.** The surface is deliberately small

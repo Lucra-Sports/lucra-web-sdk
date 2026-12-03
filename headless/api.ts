@@ -22,6 +22,8 @@ import {
   type LucraRecreationalGameResult,
   type LucraSearchMatchupsByMetadataInput,
   type LucraSearchMatchupsByMetadataResponse,
+  type LucraSubmitDemographicsBody,
+  type LucraSubmitDemographicsResult,
   type LucraTournament,
   type LucraTournamentDetail,
   type LucraTournamentLeaderboardResponse,
@@ -41,7 +43,7 @@ import type { Auth } from "./auth.js";
 import { LucraError, LucraErrorCode, invalid, isLucraError } from "./errors.js";
 import type { RequestSpec } from "./requests.js";
 import type { Session } from "./session.js";
-import type { LucraUpdateUserInput } from "./types.js";
+import type { LucraSubmitDemographicsInput, LucraUpdateUserInput } from "./types.js";
 
 // Shared between the data calls and lucra.present. A write and a visible Lucra
 // screen both navigate the Lucra app, so they must never overlap.
@@ -131,11 +133,15 @@ const SPECS = {
     MessageTypeToLucraClient.markAchievementViewedRequest,
     LucraClientMessageType.markAchievementViewedResponse
   ),
-  // Sent as a read: saving the same details again is safe, so it must not wait
-  // for or block a write, and it is not refused while a Lucra screen shows.
+  // Sent as reads: saving the same details again is safe, so they must not wait
+  // for or block a write, and they are not refused while a Lucra screen shows.
   authUpdateUser: read<LucraUpdateUserResult>(
     MessageTypeToLucraClient.updateUserRequest,
     LucraClientMessageType.updateUserResponse
+  ),
+  authSubmitDemographics: read<LucraSubmitDemographicsResult>(
+    MessageTypeToLucraClient.submitDemographicsRequest,
+    LucraClientMessageType.submitDemographicsResponse
   ),
   rewardsList: read<LucraUserTournamentRewardsResponse>(
     MessageTypeToLucraClient.userTournamentRewardsRequest,
@@ -166,6 +172,8 @@ const SPECS = {
 
 const USER_FIELDS = ["username", "avatarURL", "phoneNumber", "email", "firstName", "lastName"] as const;
 const ADDRESS_FIELDS = ["address", "addressCont", "city", "state", "zip"] as const;
+const DOB_FIELDS = ["dobDay", "dobMonth", "dobYear"] as const;
+const OPTIONAL_DEMOGRAPHICS_FIELDS = ["zip", "firstName", "lastName"] as const;
 
 // Copies only the given fields that are set. A host may pass its own user
 // object, which can hold fields that are not Lucra's to see.
@@ -187,6 +195,7 @@ const isObject = (value: unknown): value is object =>
 export type Api = {
   auth: {
     updateUser(details: LucraUpdateUserInput): Promise<void>;
+    submitDemographics(input: LucraSubmitDemographicsInput): Promise<void>;
   };
   tournaments: {
     list(): Promise<LucraTournament[]>;
@@ -332,6 +341,25 @@ export function createApi(options: {
     return run;
   };
 
+  // Sent at once, for the user who is logged in right now, or not at all. It does
+  // not wait for a login and is not sent again after a restart: by then a
+  // different user may be logged in, and the data belongs to this one.
+  const sendNow = <TResponse>(spec: RequestSpec<TResponse>, body: unknown, call: string): Promise<void> => {
+    const status = session.status();
+    if (status === "failed" || status === "destroyed") {
+      // Always rejects here, with the connection error or DESTROYED.
+      return session.whenConnected();
+    }
+    if (status !== "connected" || auth.getState().status !== "loggedIn") {
+      return Promise.reject(
+        new LucraError(LucraErrorCode.NOT_LOGGED_IN, undefined, {
+          hint: `${call} does not wait for a login. Call it once the status is "loggedIn".`,
+        })
+      );
+    }
+    return session.request(spec, body).then(() => undefined);
+  };
+
   return {
     auth: {
       // The hints never hold a value, because these are personal details. A
@@ -356,22 +384,29 @@ export function createApi(options: {
         const body: LucraUpdateUserBody = pick(details, USER_FIELDS);
         if (address != null) body.address = pick(address, ADDRESS_FIELDS);
         if (metadata != null) body.metadata = { ...metadata };
-        // Sent at once, for the user who is logged in right now, or not at all. It
-        // does not wait for a login and is not sent again after a restart: by then
-        // a different user may be logged in, and these details belong to this one.
-        const status = session.status();
-        if (status === "failed" || status === "destroyed") {
-          // Always rejects here, with the connection error or DESTROYED.
-          return session.whenConnected();
+        return sendNow(SPECS.authUpdateUser, body, "lucra.auth.updateUser()");
+      },
+      // Lucra checks the values, such as the minimum age.
+      submitDemographics: (input) => {
+        if (!isObject(input)) {
+          return invalid("lucra.auth.submitDemographics() takes { dobDay, dobMonth, dobYear, email }.");
         }
-        if (status !== "connected" || auth.getState().status !== "loggedIn") {
-          return Promise.reject(
-            new LucraError(LucraErrorCode.NOT_LOGGED_IN, undefined, {
-              hint: 'lucra.auth.updateUser() does not wait for a login. Call it once the status is "loggedIn".',
-            })
-          );
+        const dob = DOB_FIELDS.find((key) => !Number.isInteger(input[key]));
+        if (dob !== undefined) return invalid(`${dob} must be a whole number.`);
+        const { dobDay, dobMonth, dobYear, email } = input;
+        if (typeof email !== "string" || email === "") {
+          return invalid("email must be a non empty string.");
         }
-        return session.request(SPECS.authUpdateUser, body).then(() => undefined);
+        const field = notText(input, OPTIONAL_DEMOGRAPHICS_FIELDS);
+        if (field !== undefined) return invalid(`${field} must be a string.`);
+        const body: LucraSubmitDemographicsBody = {
+          dobDay,
+          dobMonth,
+          dobYear,
+          email,
+          ...pick(input, OPTIONAL_DEMOGRAPHICS_FIELDS),
+        };
+        return sendNow(SPECS.authSubmitDemographics, body, "lucra.auth.submitDemographics()");
       },
     },
     tournaments: {

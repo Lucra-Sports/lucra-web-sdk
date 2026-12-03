@@ -4,6 +4,7 @@ import type {
   LucraMinigameMode,
   LucraPresentationBody,
   LucraReward,
+  LucraSubmitDemographicsBody,
   SDKClientUser,
   SDKLucraUser,
 } from "../types/types.js";
@@ -67,6 +68,9 @@ export type LucraUser = SDKLucraUser;
 
 // What lucra.auth.updateUser() sends.
 export type LucraUpdateUserInput = SDKClientUser;
+
+// What lucra.auth.submitDemographics() sends.
+export type LucraSubmitDemographicsInput = LucraSubmitDemographicsBody;
 
 // How Lucra screens show. "fullScreen" covers the page. "modal" is a panel in
 // the middle of the dimmed page, and full screen on a narrow window. "sheet" is
