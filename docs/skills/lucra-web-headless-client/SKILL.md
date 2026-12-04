@@ -118,7 +118,10 @@ the status is already `"loggedOut"`. `auth.updateUser()` and `auth.submitDemogra
 wait either, and reject with `NOT_LOGGED_IN` unless the status is already `"loggedIn"`.
 `auth.getIdentityToken()` is not an exception: it waits out `"loading"` like the reads.
 
-**Proving the user to the app's server.** Never send `getState().user` or a user id from the
+**Proving the user to the app's server.** This is for one special case and is not part of a
+normal integration: add it only when the app's own server must know which Lucra user is calling
+and the developer asks for that. Do not add it while setting up Lucra, reading data, or showing
+screens. Never send `getState().user` or a user id from the
 page as proof: the browser can change it. Call `await lucra.auth.getIdentityToken()` before each
 request to the app's server and send it as `Authorization: Bearer <token>`. The SDK keeps the
 token while more than 60 seconds of its life remain, so calling it every time is cheap. On a
@@ -127,8 +130,11 @@ more than 30 tokens per user per 60 seconds with `API_ERROR`. Treat the token as
 string: do not decode, store, or log it in the page. The server must verify it as in
 [Verifying the token on your server](../../3.0_headless_client.md#verifying-the-token-on-your-server),
 and **must check that `embed_origin` is one of the app's own page origins, refusing a token
-without it**. It needs a Lucra environment that supports identity tokens, and rejects with
-`TIMEOUT` until then.
+without it**. It never returns a token for a user other than the one logged in when it was
+called: if the user logs out, another user logs in, or Lucra restarts while it waits, it rejects
+with `CONNECTION_RESET`, or `NOT_LOGGED_IN` when nobody is logged in by then, and is safe to call
+again. It needs a Lucra environment that supports identity tokens, and rejects with `TIMEOUT`
+until then.
 
 **Checkpoint:** after `await lucra.present.login()` resolves `"completed"`,
 `getState().status` is `"loggedIn"` and `lucra.tournaments.get(tournamentId)` resolves.
@@ -200,13 +206,14 @@ Check with `isLucraError(error)`.
   The SDK does not send them again after a restart. On `CONNECTION_RESET`,
   `await lucra.whenConnected()`, then wait for `"loggedIn"` from `lucra.auth.subscribe()`: until
   Lucra is back, the status still shows the old `"loggedIn"`. Then call them again with the
-  details of whoever is logged in. `auth.getIdentityToken()` is a plain read: it is not a write,
-  never sets the flag, works while a screen shows, and is sent again after a restart like the
-  other reads.
+  details of whoever is logged in. `auth.getIdentityToken()` is not a write either: it never
+  sets the flag and works while a screen shows. It is not sent again after a restart: see
+  **Proving the user to the app's server**.
 - **A read waiting when Lucra restarts is sent again once by the SDK**, within the same 15
   seconds. Do not repeat it yourself. So `CONNECTION_RESET` mostly means a write: read back
   before you try again. A read gets it only when a second restart interrupts it.
-  `auth.updateUser()` and `auth.submitDemographics()` are the exception above.
+  `auth.updateUser()`, `auth.submitDemographics()`, and `auth.getIdentityToken()` are the
+  exceptions above.
 
 Every code: [Errors](../../3.0_headless_client.md#errors).
 

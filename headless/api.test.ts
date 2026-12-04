@@ -1093,6 +1093,8 @@ describe("createApi: reads across a restart", () => {
 
 describe("createApi: getIdentityToken", () => {
   const TOKEN = { token: "token-1", expiresIn: 600, expiresAt: "2026-12-04T12:10:00.000Z" };
+  const STALE_HINT =
+    "The logged in user changed or Lucra restarted while lucra.auth.getIdentityToken() was waiting. Nothing was returned, and the call is safe to repeat.";
   const answerToken = (frame: FakeFrame, data: unknown = TOKEN) =>
     frame.answer("identityTokenRequest", "identityTokenResponse", data);
   const tokenRequests = (frame: FakeFrame) => count(frame, "identityTokenRequest");
@@ -1167,7 +1169,7 @@ describe("createApi: getIdentityToken", () => {
     }
   });
 
-  it("counts the life from when the answer arrived, not from expiresAt", async () => {
+  it("counts the life from when the request was sent, not from the answer or expiresAt", async () => {
     const clock = fakeClock();
     try {
       const { frame, api } = setup();
@@ -1175,11 +1177,17 @@ describe("createApi: getIdentityToken", () => {
       const first = api.auth.getIdentityToken();
       await tick();
       clock.advance(10_000);
-      answerToken(frame, { ...TOKEN, expiresAt: "2000-01-01T00:00:00.000Z" });
+      answerToken(frame, { ...TOKEN, expiresAt: "2100-01-01T00:00:00.000Z" });
       await first;
-      clock.advance(539_999);
+      clock.advance(529_999);
       expect(await api.auth.getIdentityToken()).toBe("token-1");
       expect(tokenRequests(frame)).toBe(1);
+      clock.advance(1);
+      const refreshed = api.auth.getIdentityToken();
+      await tick();
+      expect(tokenRequests(frame)).toBe(2);
+      answerToken(frame, { ...TOKEN, token: "token-2" });
+      expect(await refreshed).toBe("token-2");
     } finally {
       clock.restore();
     }
@@ -1295,27 +1303,77 @@ describe("createApi: getIdentityToken", () => {
     expect(await second).toBe("token-2");
   });
 
-  it("does not cache a late answer to a request in flight during a logout", async () => {
+  it("rejects every caller whose sign-in ended while it waited, and never returns the first user's token", async () => {
     const { frame, api } = setup();
     await connectLoggedIn(frame);
-    const first = api.auth.getIdentityToken();
+    const first = caught(api.auth.getIdentityToken());
+    const second = caught(api.auth.getIdentityToken({ forceRefresh: true }));
+    await tick();
+    frame.deliver("logoutComplete");
+    frame.deliver("loginSuccess", { id: "u2", username: "bo" });
+    await tick();
+    answerToken(frame, { ...TOKEN, token: "token-u1" });
+    for (const error of [await first, await second]) {
+      expect(error.code).toBe("CONNECTION_RESET");
+      expect(error.outcomeUnknown).toBe(false);
+      expect(error.hint).toBe(STALE_HINT);
+      expect(`${error.message} ${error.hint}`).not.toContain("token-u1");
+    }
+    expect(tokenRequests(frame)).toBe(1);
+    const next = api.auth.getIdentityToken();
+    await tick();
+    expect(tokenRequests(frame)).toBe(2);
+    answerToken(frame, { ...TOKEN, token: "token-u2" });
+    expect(await next).toBe("token-u2");
+  });
+
+  it("rejects NOT_LOGGED_IN when the answer arrives after a logout, and caches nothing", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const pending = caught(api.auth.getIdentityToken());
+    await tick();
+    frame.deliver("logoutComplete");
+    answerToken(frame);
+    const error = await pending;
+    expect(error.code).toBe("NOT_LOGGED_IN");
+    expect(error.remediation).toBe("login");
+    frame.deliver("loginSuccess", USER);
+    await tick();
+    const next = api.auth.getIdentityToken();
+    await tick();
+    expect(tokenRequests(frame)).toBe(2);
+    answerToken(frame, { ...TOKEN, token: "token-2" });
+    expect(await next).toBe("token-2");
+  });
+
+  it("rejects a caller even when the same user logs back in while it waits", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const pending = caught(api.auth.getIdentityToken());
     await tick();
     frame.deliver("logoutComplete");
     frame.deliver("loginSuccess", USER);
     await tick();
     answerToken(frame);
-    expect(await first).toBe("token-1");
-    const second = api.auth.getIdentityToken();
+    expect((await pending).code).toBe("CONNECTION_RESET");
+  });
+
+  it("resolves a caller when Lucra sends new details for the same user while it waits", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const pending = api.auth.getIdentityToken();
     await tick();
-    expect(tokenRequests(frame)).toBe(2);
-    answerToken(frame, { ...TOKEN, token: "token-2" });
-    expect(await second).toBe("token-2");
+    frame.deliver("userInfo", { ...USER, balance: 50 });
+    answerToken(frame);
+    expect(await pending).toBe("token-1");
+    expect(await api.auth.getIdentityToken()).toBe("token-1");
+    expect(tokenRequests(frame)).toBe(1);
   });
 
   it("does not let calls made after a logout share the request from before it", async () => {
     const { frame, api } = setup();
     await connectLoggedIn(frame);
-    const before = api.auth.getIdentityToken();
+    const before = caught(api.auth.getIdentityToken());
     await tick();
     frame.deliver("logoutComplete");
     frame.deliver("loginSuccess", USER);
@@ -1327,7 +1385,7 @@ describe("createApi: getIdentityToken", () => {
     frame.deliver("identityTokenResponse", { ...TOKEN, token: "token-new" }, newId);
     frame.deliver("identityTokenResponse", { ...TOKEN, token: "token-old" }, oldId);
     expect(await after).toBe("token-new");
-    expect(await before).toBe("token-old");
+    expect((await before).code).toBe("CONNECTION_RESET");
     expect(await api.auth.getIdentityToken()).toBe("token-new");
     expect(tokenRequests(frame)).toBe(2);
   });
@@ -1387,23 +1445,52 @@ describe("createApi: getIdentityToken", () => {
     expect(tokenRequests(frame)).toBe(1);
   });
 
-  it("sends the request once more after a restart, resolves the caller, and does not cache that answer", async () => {
+  it("rejects CONNECTION_RESET when Lucra restarts while it waits, and does not send it again", async () => {
     const { frame, api } = setup();
     await connectLoggedIn(frame);
-    const token = api.auth.getIdentityToken();
+    const pending = caught(api.auth.getIdentityToken());
     await tick();
     await connectLoggedIn(frame);
     await tick();
-    const sent = ids(frame, "identityTokenRequest");
-    expect(sent.length).toBe(2);
-    expect(sent[0]).not.toBe(sent[1]);
-    answerToken(frame);
-    expect(await token).toBe("token-1");
+    const error = await pending;
+    expect(error.code).toBe("CONNECTION_RESET");
+    expect(error.outcomeUnknown).toBe(false);
+    expect(error.hint).toBe(STALE_HINT);
+    expect(tokenRequests(frame)).toBe(1);
     const next = api.auth.getIdentityToken();
     await tick();
-    expect(tokenRequests(frame)).toBe(3);
+    expect(tokenRequests(frame)).toBe(2);
     answerToken(frame, { ...TOKEN, token: "token-2" });
     expect(await next).toBe("token-2");
+  });
+
+  it("rejects CONNECTION_RESET when another user is logged in after a restart", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const pending = caught(api.auth.getIdentityToken());
+    await tick();
+    frame.deliver("initialized", { success: true });
+    frame.answer("isLoggedInRequest", "isLoggedInResponse", { isLoggedIn: true });
+    frame.deliver("loginSuccess", { id: "u2", username: "bo" });
+    await tick();
+    const error = await pending;
+    expect(error.code).toBe("CONNECTION_RESET");
+    expect(error.hint).toBe(STALE_HINT);
+    expect(tokenRequests(frame)).toBe(1);
+  });
+
+  it("rejects CONNECTION_RESET when the SDK restarts Lucra while it waits", async () => {
+    const { frame, session, api } = setup();
+    await connectLoggedIn(frame);
+    const pending = caught(api.auth.getIdentityToken());
+    await tick();
+    session.restart(buildUrl(urls, HOME_PATH));
+    const error = await pending;
+    expect(error.code).toBe("CONNECTION_RESET");
+    expect(error.hint).toBe(STALE_HINT);
+    await connectLoggedIn(frame);
+    await tick();
+    expect(tokenRequests(frame)).toBe(1);
   });
 
   it("clears the cached token when Lucra restarts", async () => {

@@ -238,13 +238,22 @@ const isUsableToken = (answer: unknown): answer is LucraIdentityTokenResponse =>
   );
 };
 
-const toCachedToken = (answer: unknown): CachedToken => {
+const STALE_TOKEN_HINT =
+  "The logged in user changed or Lucra restarted while lucra.auth.getIdentityToken() was waiting. Nothing was returned, and the call is safe to repeat.";
+
+const staleTokenReset = () =>
+  new LucraError(LucraErrorCode.CONNECTION_RESET, undefined, { hint: STALE_TOKEN_HINT });
+
+const isConnectionReset = (error: unknown) =>
+  isLucraError(error) && error.code === LucraErrorCode.CONNECTION_RESET;
+
+const toCachedToken = (answer: unknown, startedAt: number): CachedToken => {
   if (!isUsableToken(answer)) {
     throw new LucraError(LucraErrorCode.API_ERROR, undefined, {
       hint: "Lucra answered the identity token request without a non-empty token and a positive expiresIn.",
     });
   }
-  return { token: answer.token, expiresAt: Date.now() + answer.expiresIn * 1000 };
+  return { token: answer.token, expiresAt: startedAt + answer.expiresIn * 1000 };
 };
 
 const hasLifeLeft = (cached: CachedToken | null): cached is CachedToken =>
@@ -348,7 +357,8 @@ export function createApi(options: {
   const send = async <TResponse>(
     spec: RequestSpec<TResponse>,
     body: unknown,
-    needsLogin: boolean
+    needsLogin: boolean,
+    resendRead = true
   ): Promise<TResponse> => {
     await ready(needsLogin);
     const deadline = Date.now() + requestMs;
@@ -357,6 +367,7 @@ export function createApi(options: {
     } catch (error) {
       if (
         spec.kind !== "read" ||
+        !resendRead ||
         !isLucraError(error) ||
         error.code !== LucraErrorCode.CONNECTION_RESET
       ) {
@@ -429,7 +440,7 @@ export function createApi(options: {
   // The token lives only in this closure: never in storage, a URL, an event or an error.
   let cachedToken: CachedToken | null = null;
   let tokenRequest: Promise<string> | null = null;
-  // Bumped on every clear, so an answer to a request sent before it is not cached.
+  // Bumped on every clear. An answer to a request made before it belongs to another sign-in.
   let tokenGeneration = 0;
   let tokenUser: LucraUser | null = null;
 
@@ -453,15 +464,26 @@ export function createApi(options: {
     session.on(LucraClientMessageType.logoutComplete, clearIdentityToken),
   ];
 
+  const staleTokenError = () =>
+    auth.getState().status === "loggedOut" ? new LucraError(LucraErrorCode.NOT_LOGGED_IN) : staleTokenReset();
+
   const requestIdentityToken = () => {
     const generation = tokenGeneration;
-    const request = send(SPECS.authIdentityToken, null, true).then((answer) => {
-      const fresh = toCachedToken(answer);
-      if (generation === tokenGeneration) {
+    const startedAt = Date.now();
+    // Not sent again after a restart: the sign-in it was made under has ended by then.
+    const request = send(SPECS.authIdentityToken, null, true, false).then(
+      (answer) => {
+        if (generation !== tokenGeneration) {
+          throw staleTokenError();
+        }
+        const fresh = toCachedToken(answer, startedAt);
         cachedToken = fresh;
+        return fresh.token;
+      },
+      (error: unknown) => {
+        throw isConnectionReset(error) ? staleTokenReset() : error;
       }
-      return fresh.token;
-    });
+    );
     const release = () => {
       if (tokenRequest === request) {
         tokenRequest = null;
