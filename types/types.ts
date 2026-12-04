@@ -57,6 +57,7 @@ export enum LucraClientMessageType {
   markAchievementViewedResponse = "markAchievementViewedResponse",
   updateUserResponse = "updateUserResponse",
   submitDemographicsResponse = "submitDemographicsResponse",
+  identityTokenResponse = "identityTokenResponse",
   userMatchupsResponse = "userMatchupsResponse",
   userMatchupsByTypeStatusResponse = "userMatchupsByTypeStatusResponse",
   minigamesResponse = "minigamesResponse",
@@ -93,6 +94,7 @@ export enum MessageTypeToLucraClient {
   markAchievementViewedRequest = "markAchievementViewedRequest",
   updateUserRequest = "updateUserRequest",
   submitDemographicsRequest = "submitDemographicsRequest",
+  identityTokenRequest = "identityTokenRequest",
   userMatchupsRequest = "userMatchupsRequest",
   userMatchupsByTypeStatusRequest = "userMatchupsByTypeStatusRequest",
   minigamesRequest = "minigamesRequest",
@@ -463,6 +465,12 @@ export type LucraSubmitDemographicsBody = {
 };
 // Empty: the demographics are not sent back.
 export type LucraSubmitDemographicsResult = Record<string, never>;
+// `expiresIn` is the token's life in seconds when it was minted. `expiresAt` is for display only.
+export type LucraIdentityTokenResponse = {
+  token: string;
+  expiresIn: number;
+  expiresAt: string;
+};
 
 // A reward the user won in a tournament. matchupId is the tournament it was won in.
 export type LucraUserTournamentReward = {

@@ -44,6 +44,7 @@ export declare enum LucraClientMessageType {
     markAchievementViewedResponse = "markAchievementViewedResponse",
     updateUserResponse = "updateUserResponse",
     submitDemographicsResponse = "submitDemographicsResponse",
+    identityTokenResponse = "identityTokenResponse",
     userMatchupsResponse = "userMatchupsResponse",
     userMatchupsByTypeStatusResponse = "userMatchupsByTypeStatusResponse",
     minigamesResponse = "minigamesResponse",
@@ -79,6 +80,7 @@ export declare enum MessageTypeToLucraClient {
     markAchievementViewedRequest = "markAchievementViewedRequest",
     updateUserRequest = "updateUserRequest",
     submitDemographicsRequest = "submitDemographicsRequest",
+    identityTokenRequest = "identityTokenRequest",
     userMatchupsRequest = "userMatchupsRequest",
     userMatchupsByTypeStatusRequest = "userMatchupsByTypeStatusRequest",
     minigamesRequest = "minigamesRequest",
@@ -303,6 +305,11 @@ export type LucraSubmitDemographicsBody = {
     lastName?: string;
 };
 export type LucraSubmitDemographicsResult = Record<string, never>;
+export type LucraIdentityTokenResponse = {
+    token: string;
+    expiresIn: number;
+    expiresAt: string;
+};
 export type LucraUserTournamentReward = {
     rewardId: string;
     matchupId: string;

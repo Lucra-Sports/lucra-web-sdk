@@ -115,6 +115,7 @@ export function createClient(
       logout: auth.logout,
       updateUser: api.auth.updateUser,
       submitDemographics: api.auth.submitDemographics,
+      getIdentityToken: api.auth.getIdentityToken,
     },
     tournaments: api.tournaments,
     matchups: { ...api.matchups, watch: watch.watch },
@@ -143,6 +144,7 @@ export function createClient(
       destroyed = true;
       present.destroy();
       watch.destroy();
+      api.destroy();
       auth.destroy();
       events.clear();
       session.destroy();

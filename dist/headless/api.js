@@ -26,6 +26,10 @@ const SPECS = {
     // for or block a write, and they are not refused while a Lucra screen shows.
     authUpdateUser: read(MessageTypeToLucraClient.updateUserRequest, LucraClientMessageType.updateUserResponse),
     authSubmitDemographics: read(MessageTypeToLucraClient.submitDemographicsRequest, LucraClientMessageType.submitDemographicsResponse),
+    authIdentityToken: {
+        ...read(MessageTypeToLucraClient.identityTokenRequest, LucraClientMessageType.identityTokenResponse),
+        timeoutHint: "Lucra did not answer the identity token request. This Lucra environment may not support identity tokens yet.",
+    },
     rewardsList: read(MessageTypeToLucraClient.userTournamentRewardsRequest, LucraClientMessageType.userTournamentRewardsResponse),
     minigamesList: read(MessageTypeToLucraClient.minigamesRequest, LucraClientMessageType.minigamesResponse),
     // For these two a plain API_ERROR may mean the claim still went through.
@@ -52,6 +56,42 @@ const pick = (from, keys) => {
 // known key never reaches Lucra, and the message can always be copied to the frame.
 const notText = (from, keys) => keys.find((key) => from[key] != null && typeof from[key] !== "string");
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const TOKEN_MIN_LIFE_MS = 60_000;
+const identityTokenProblem = (options) => {
+    if (options === undefined) {
+        return undefined;
+    }
+    if (!isObject(options)) {
+        return "lucra.auth.getIdentityToken() takes an optional object: { forceRefresh?: boolean }.";
+    }
+    const { forceRefresh } = options;
+    if (forceRefresh !== undefined && typeof forceRefresh !== "boolean") {
+        return "forceRefresh must be a boolean.";
+    }
+    return undefined;
+};
+const isUsableToken = (answer) => {
+    if (!isObject(answer)) {
+        return false;
+    }
+    const { token, expiresIn } = answer;
+    return (typeof token === "string" &&
+        token !== "" &&
+        typeof expiresIn === "number" &&
+        Number.isFinite(expiresIn) &&
+        expiresIn > 0);
+};
+const toCachedToken = (answer) => {
+    if (!isUsableToken(answer)) {
+        throw new LucraError(LucraErrorCode.API_ERROR, undefined, {
+            hint: "Lucra answered the identity token request without a non-empty token and a positive expiresIn.",
+        });
+    }
+    return { token: answer.token, expiresAt: Date.now() + answer.expiresIn * 1000 };
+};
+const hasLifeLeft = (cached) => cached !== null && cached.expiresAt - Date.now() > TOKEN_MIN_LIFE_MS;
+// Without an id there is no telling two users apart, so any new user object counts as a change.
+const isSameUser = (known, user) => known === user || (known?.id !== undefined && known.id === user.id);
 export function createApi(options) {
     const { session, auth, activity, requestMs } = options;
     // The one write slot. Set while a write is pending, whatever its kind.
@@ -140,6 +180,53 @@ export function createApi(options) {
         }
         return session.request(spec, body).then(() => undefined);
     };
+    // The token lives only in this closure: never in storage, a URL, an event or an error.
+    let cachedToken = null;
+    let tokenRequest = null;
+    // Bumped on every clear, so an answer to a request sent before it is not cached.
+    let tokenGeneration = 0;
+    let tokenUser = null;
+    const clearIdentityToken = () => {
+        cachedToken = null;
+        tokenRequest = null;
+        tokenGeneration += 1;
+    };
+    const onAuthChange = (state) => {
+        const user = state.status === "loggedIn" ? state.user : null;
+        if (!user || !isSameUser(tokenUser, user)) {
+            clearIdentityToken();
+        }
+        tokenUser = user;
+    };
+    const unsubscribes = [
+        auth.subscribe(onAuthChange),
+        session.on(LucraClientMessageType.initialized, clearIdentityToken),
+        session.on(LucraClientMessageType.logoutComplete, clearIdentityToken),
+    ];
+    const requestIdentityToken = () => {
+        const generation = tokenGeneration;
+        const request = send(SPECS.authIdentityToken, null, true).then((answer) => {
+            const fresh = toCachedToken(answer);
+            if (generation === tokenGeneration) {
+                cachedToken = fresh;
+            }
+            return fresh.token;
+        });
+        const release = () => {
+            if (tokenRequest === request) {
+                tokenRequest = null;
+            }
+        };
+        request.then(release, release);
+        tokenRequest = request;
+        return request;
+    };
+    const identityToken = (forceRefresh) => {
+        if (!forceRefresh && hasLifeLeft(cachedToken)) {
+            return cachedToken.token;
+        }
+        return tokenRequest ?? requestIdentityToken();
+    };
     return {
         auth: {
             // The hints never hold a value, because these are personal details. A
@@ -190,6 +277,14 @@ export function createApi(options) {
                 };
                 return sendNow(SPECS.authSubmitDemographics, body, "lucra.auth.submitDemographics()");
             },
+            getIdentityToken: (tokenOptions) => {
+                const problem = identityTokenProblem(tokenOptions);
+                if (problem !== undefined) {
+                    return invalid(problem);
+                }
+                const forceRefresh = tokenOptions?.forceRefresh === true;
+                return ready(true).then(() => identityToken(forceRefresh));
+            },
         },
         tournaments: {
             list: () => send(SPECS.tournamentsList, null, false).then((r) => r.tournaments),
@@ -228,5 +323,9 @@ export function createApi(options) {
         },
         whenWriteSettled: () => writeSettled ?? Promise.resolve(),
         startMinigame: (body) => sendWrite(SPECS.presentMinigame, body, true),
+        destroy: () => {
+            clearIdentityToken();
+            unsubscribes.forEach((unsubscribe) => unsubscribe());
+        },
     };
 }

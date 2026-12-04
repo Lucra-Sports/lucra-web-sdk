@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [v1.30.0]
+
+### Added
+
+- **Preview:** `lucra.auth.getIdentityToken()` on the headless client resolves to an identity token: a JWT that Lucra signs for the logged in user, for the page to send to its own server as `Authorization: Bearer`. The SDK keeps the token in memory while more than 60 seconds of its life remain. Pass `{ forceRefresh: true }` once after your server answers `401`. Your server must verify the token, including its `embed_origin` claim. New message types `identityTokenRequest` and `identityTokenResponse`. New type `LucraIdentityTokenResponse` from `lucra-web-sdk/types`. Where Lucra does not answer it yet, it rejects with `TIMEOUT` after 15 seconds. See [Proving the user to your server](3.0_headless_client.md#proving-the-user-to-your-server).
+
 ## [v1.29.0]
 
 ### Added
