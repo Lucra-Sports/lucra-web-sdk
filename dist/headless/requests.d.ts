@@ -8,6 +8,7 @@ export type RequestSpec<TResponse> = {
     unknownOnApiError?: boolean;
     interim?: (data: TResponse) => boolean;
     maxTimeoutMs?: number;
+    timeoutHint?: string;
 };
 export type Requests = {
     send<TResponse>(spec: RequestSpec<TResponse>, body?: unknown, timeoutMs?: number): Promise<TResponse>;

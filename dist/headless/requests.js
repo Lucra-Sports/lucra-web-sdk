@@ -30,6 +30,7 @@ export function createRequests(options) {
         }
         entry.reject(new LucraError(LucraErrorCode.TIMEOUT, undefined, {
             outcomeUnknown: entry.spec.kind === "write",
+            hint: entry.spec.timeoutHint,
         }));
     }, timeoutMs);
     return {

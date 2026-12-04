@@ -22,6 +22,7 @@ export type RequestSpec<TResponse> = {
   interim?: (data: TResponse) => boolean;
   // How long interim answers may keep extending the request, from when it was sent.
   maxTimeoutMs?: number;
+  timeoutHint?: string;
 };
 
 export type Requests = {
@@ -85,6 +86,7 @@ export function createRequests(options: {
       entry.reject(
         new LucraError(LucraErrorCode.TIMEOUT, undefined, {
           outcomeUnknown: entry.spec.kind === "write",
+          hint: entry.spec.timeoutHint,
         })
       );
     }, timeoutMs);

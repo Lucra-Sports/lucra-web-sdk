@@ -68,7 +68,7 @@ describe("createClient", () => {
     expect(Object.keys(client).sort()).toEqual(
       ["achievements", "auth", "destroy", "matchups", "minigames", "on", "present", "rewards", "tournaments", "whenConnected", "withRemediation"]
     );
-    expect(Object.keys(client.auth).sort()).toEqual(["getState", "isLoggedIn", "logout", "submitDemographics", "subscribe", "updateUser"]);
+    expect(Object.keys(client.auth).sort()).toEqual(["getIdentityToken", "getState", "isLoggedIn", "logout", "submitDemographics", "subscribe", "updateUser"]);
     expect(Object.keys(client.tournaments).sort()).toEqual(["autoJoin", "get", "join", "leaderboard", "list"]);
     expect(Object.keys(client.matchups).sort()).toEqual(["accept", "cancel", "create", "get", "getDetails", "list", "listByTypeStatus", "searchByMetadata", "watch"]);
     expect(Object.keys(client.achievements).sort()).toEqual(["claim", "list", "markViewed"]);
@@ -320,6 +320,50 @@ describe("createClient", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("never passes an identity token to a listener or keeps a late one", async () => {
+    const frame = createFakeFrame();
+    const client = createClient(config, {
+      frame,
+      parentOrigin: "https://host.example",
+      timeouts: { requestMs: 50 },
+    });
+    const listener = mock((_: unknown) => {});
+    const events = [
+      "matchupCreated",
+      "matchupAccepted",
+      "matchupStarted",
+      "matchupCanceled",
+      "activeMatchupStarted",
+      "tournamentJoined",
+      "autoJoinedTournaments",
+      "claimReward",
+    ] as const;
+    events.forEach((event) => client.on(event, listener));
+    client.auth.subscribe(listener);
+    client.present.subscribe(listener);
+    await connectLoggedIn(frame);
+    const timedOut = await caught(client.auth.getIdentityToken());
+    expect(timedOut.code).toBe("TIMEOUT");
+    frame.answer("identityTokenRequest", "identityTokenResponse", {
+      token: "late-token",
+      expiresIn: 600,
+      expiresAt: "2026-12-04T12:10:00.000Z",
+    });
+    const token = client.auth.getIdentityToken();
+    await tick();
+    expect(count(frame, "identityTokenRequest")).toBe(2);
+    frame.answer("identityTokenRequest", "identityTokenResponse", {
+      token: "fresh-token",
+      expiresIn: 600,
+      expiresAt: "2026-12-04T12:10:00.000Z",
+    });
+    expect(await token).toBe("fresh-token");
+    const seen = JSON.stringify([listener.mock.calls, client.auth.getState(), client.present.getState()]);
+    expect(seen).not.toContain("late-token");
+    expect(seen).not.toContain("fresh-token");
+    client.destroy();
+  });
+
   it("destroy rejects pending calls, closes screens, and stays destroyed", async () => {
     const { frame, client, onDestroy } = setup();
     await connectLoggedIn(frame);
@@ -342,6 +386,7 @@ describe("createClient", () => {
     expect((await caught(client.present.addFunds())).code).toBe("DESTROYED");
     expect((await caught(client.auth.logout())).code).toBe("DESTROYED");
     expect((await caught(client.auth.isLoggedIn())).code).toBe("DESTROYED");
+    expect((await caught(client.auth.getIdentityToken())).code).toBe("DESTROYED");
     frame.deliver("matchupCreated", { matchupId: "m1" });
     expect(listener).toHaveBeenCalledTimes(0);
   });

@@ -9,6 +9,9 @@ export type Api = {
     auth: {
         updateUser(details: LucraUpdateUserInput): Promise<void>;
         submitDemographics(input: LucraSubmitDemographicsInput): Promise<void>;
+        getIdentityToken(options?: {
+            forceRefresh?: boolean;
+        }): Promise<string>;
     };
     tournaments: {
         list(): Promise<LucraTournament[]>;
@@ -50,6 +53,7 @@ export type Api = {
     };
     whenWriteSettled(): Promise<void>;
     startMinigame(body: LucraPresentMinigameBody): Promise<LucraPresentMinigameResponse>;
+    destroy(): void;
 };
 export declare function createApi(options: {
     session: Session;

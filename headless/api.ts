@@ -8,6 +8,7 @@ import {
   type LucraClaimTournamentRewardBody,
   type LucraClaimAchievementResult,
   type LucraClaimTournamentRewardResult,
+  type LucraIdentityTokenResponse,
   type LucraCancelRecreationalGameResult,
   type LucraCreateRecreationalGameInput,
   type LucraJoinTournamentResponse,
@@ -43,7 +44,12 @@ import type { Auth } from "./auth.js";
 import { LucraError, LucraErrorCode, invalid, isLucraError } from "./errors.js";
 import type { RequestSpec } from "./requests.js";
 import type { Session } from "./session.js";
-import type { LucraSubmitDemographicsInput, LucraUpdateUserInput } from "./types.js";
+import type {
+  LucraAuthState,
+  LucraSubmitDemographicsInput,
+  LucraUpdateUserInput,
+  LucraUser,
+} from "./types.js";
 
 // Shared between the data calls and lucra.present. A write and a visible Lucra
 // screen both navigate the Lucra app, so they must never overlap.
@@ -143,6 +149,14 @@ const SPECS = {
     MessageTypeToLucraClient.submitDemographicsRequest,
     LucraClientMessageType.submitDemographicsResponse
   ),
+  authIdentityToken: {
+    ...read<LucraIdentityTokenResponse>(
+      MessageTypeToLucraClient.identityTokenRequest,
+      LucraClientMessageType.identityTokenResponse
+    ),
+    timeoutHint:
+      "Lucra did not answer the identity token request. This Lucra environment may not support identity tokens yet.",
+  },
   rewardsList: read<LucraUserTournamentRewardsResponse>(
     MessageTypeToLucraClient.userTournamentRewardsRequest,
     LucraClientMessageType.userTournamentRewardsResponse
@@ -192,10 +206,70 @@ const notText = <T extends object>(from: T, keys: readonly (keyof T)[]) =>
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const TOKEN_MIN_LIFE_MS = 60_000;
+
+type CachedToken = { token: string; expiresAt: number };
+
+const identityTokenProblem = (options: unknown) => {
+  if (options === undefined) {
+    return undefined;
+  }
+  if (!isObject(options)) {
+    return "lucra.auth.getIdentityToken() takes an optional object: { forceRefresh?: boolean }.";
+  }
+  const { forceRefresh } = options as { forceRefresh?: unknown };
+  if (forceRefresh !== undefined && typeof forceRefresh !== "boolean") {
+    return "forceRefresh must be a boolean.";
+  }
+  return undefined;
+};
+
+const isUsableToken = (answer: unknown): answer is LucraIdentityTokenResponse => {
+  if (!isObject(answer)) {
+    return false;
+  }
+  const { token, expiresIn } = answer as { token?: unknown; expiresIn?: unknown };
+  return (
+    typeof token === "string" &&
+    token !== "" &&
+    typeof expiresIn === "number" &&
+    Number.isFinite(expiresIn) &&
+    expiresIn > 0
+  );
+};
+
+const STALE_TOKEN_HINT =
+  "The logged in user changed or Lucra restarted while lucra.auth.getIdentityToken() was waiting. Nothing was returned, and the call is safe to repeat.";
+
+const staleTokenReset = () =>
+  new LucraError(LucraErrorCode.CONNECTION_RESET, undefined, { hint: STALE_TOKEN_HINT });
+
+const isConnectionReset = (error: unknown) =>
+  isLucraError(error) && error.code === LucraErrorCode.CONNECTION_RESET;
+
+const toCachedToken = (answer: unknown, startedAt: number): CachedToken => {
+  if (!isUsableToken(answer)) {
+    throw new LucraError(LucraErrorCode.API_ERROR, undefined, {
+      hint: "Lucra answered the identity token request without a non-empty token and a positive expiresIn.",
+    });
+  }
+  return { token: answer.token, expiresAt: startedAt + answer.expiresIn * 1000 };
+};
+
+const hasLifeLeft = (cached: CachedToken | null): cached is CachedToken =>
+  cached !== null && cached.expiresAt - Date.now() > TOKEN_MIN_LIFE_MS;
+
+// Without an id there is no telling two users apart, so any new user object counts as a change.
+const isSameUser = (known: LucraUser | null, user: LucraUser) =>
+  known === user || (known?.id !== undefined && known.id === user.id);
+
 export type Api = {
   auth: {
     updateUser(details: LucraUpdateUserInput): Promise<void>;
     submitDemographics(input: LucraSubmitDemographicsInput): Promise<void>;
+    // Reuses a kept token only while more than 60 s of its life remain. Pass
+    // forceRefresh: true when your server rejected the last token with a 401.
+    getIdentityToken(options?: { forceRefresh?: boolean }): Promise<string>;
   };
   tournaments: {
     list(): Promise<LucraTournament[]>;
@@ -243,6 +317,7 @@ export type Api = {
   // Not public. lucra.present.minigame() starts the game with it, through the
   // write slot. The screen is marked open already, so that is not refused.
   startMinigame(body: LucraPresentMinigameBody): Promise<LucraPresentMinigameResponse>;
+  destroy(): void;
 };
 
 export function createApi(options: {
@@ -282,7 +357,8 @@ export function createApi(options: {
   const send = async <TResponse>(
     spec: RequestSpec<TResponse>,
     body: unknown,
-    needsLogin: boolean
+    needsLogin: boolean,
+    resendRead = true
   ): Promise<TResponse> => {
     await ready(needsLogin);
     const deadline = Date.now() + requestMs;
@@ -291,6 +367,7 @@ export function createApi(options: {
     } catch (error) {
       if (
         spec.kind !== "read" ||
+        !resendRead ||
         !isLucraError(error) ||
         error.code !== LucraErrorCode.CONNECTION_RESET
       ) {
@@ -360,6 +437,78 @@ export function createApi(options: {
     return session.request(spec, body).then(() => undefined);
   };
 
+  // The token lives only in this closure: never in storage, a URL, an event or an error.
+  let cachedToken: CachedToken | null = null;
+  let tokenRequest: Promise<string> | null = null;
+  // Bumped on every clear. An answer to a request made before it belongs to another sign-in.
+  let tokenGeneration = 0;
+  let tokenUser: LucraUser | null = null;
+
+  const clearIdentityToken = () => {
+    cachedToken = null;
+    tokenRequest = null;
+    tokenGeneration += 1;
+  };
+
+  const onAuthChange = (state: LucraAuthState) => {
+    const user = state.status === "loggedIn" ? state.user : null;
+    if (!user || !isSameUser(tokenUser, user)) {
+      clearIdentityToken();
+    }
+    tokenUser = user;
+  };
+
+  const unsubscribes = [
+    auth.subscribe(onAuthChange),
+    session.on(LucraClientMessageType.initialized, clearIdentityToken),
+    session.on(LucraClientMessageType.logoutComplete, clearIdentityToken),
+  ];
+
+  const staleTokenError = () =>
+    auth.getState().status === "loggedOut" ? new LucraError(LucraErrorCode.NOT_LOGGED_IN) : staleTokenReset();
+
+  const requestIdentityToken = () => {
+    const generation = tokenGeneration;
+    const startedAt = Date.now();
+    // Not sent again after a restart: the sign-in it was made under has ended by then.
+    const request = send(SPECS.authIdentityToken, null, true, false).then(
+      (answer) => {
+        if (generation !== tokenGeneration) {
+          throw staleTokenError();
+        }
+        const fresh = toCachedToken(answer, startedAt);
+        cachedToken = fresh;
+        return fresh.token;
+      },
+      (error: unknown) => {
+        throw isConnectionReset(error) ? staleTokenReset() : error;
+      }
+    );
+    const release = () => {
+      if (tokenRequest === request) {
+        tokenRequest = null;
+      }
+    };
+    request.then(release, release);
+    tokenRequest = request;
+    return request;
+  };
+
+  const userChangedSince = (caller: LucraUser | null) => {
+    if (caller === null) {
+      return false;
+    }
+    const current = auth.getState().user;
+    return current === null || !isSameUser(caller, current);
+  };
+
+  const identityToken = (forceRefresh: boolean) => {
+    if (!forceRefresh && hasLifeLeft(cachedToken)) {
+      return cachedToken.token;
+    }
+    return tokenRequest ?? requestIdentityToken();
+  };
+
   return {
     auth: {
       // The hints never hold a value, because these are personal details. A
@@ -407,6 +556,20 @@ export function createApi(options: {
           ...pick(input, OPTIONAL_DEMOGRAPHICS_FIELDS),
         };
         return sendNow(SPECS.authSubmitDemographics, body, "lucra.auth.submitDemographics()");
+      },
+      getIdentityToken: (tokenOptions) => {
+        const problem = identityTokenProblem(tokenOptions);
+        if (problem !== undefined) {
+          return invalid(problem);
+        }
+        const forceRefresh = tokenOptions?.forceRefresh === true;
+        const caller = auth.getState().user;
+        return ready(true).then(() => {
+          if (userChangedSince(caller)) {
+            throw staleTokenReset();
+          }
+          return identityToken(forceRefresh);
+        });
       },
     },
     tournaments: {
@@ -480,5 +643,9 @@ export function createApi(options: {
     },
     whenWriteSettled: () => writeSettled ?? Promise.resolve(),
     startMinigame: (body) => sendWrite(SPECS.presentMinigame, body, true),
+    destroy: () => {
+      clearIdentityToken();
+      unsubscribes.forEach((unsubscribe) => unsubscribe());
+    },
   };
 }
