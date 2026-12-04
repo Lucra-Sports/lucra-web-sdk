@@ -1560,6 +1560,55 @@ describe("createApi: getIdentityToken", () => {
     expect(listening).toBe(0);
   });
 
+  it("rejects a call made while Lucra restarts when another user logs in, and never returns the kept token", async () => {
+    const { frame, session, api } = await cachedTokenSetup();
+    session.restart(buildUrl(urls, HOME_PATH));
+    const pending = caught(api.auth.getIdentityToken());
+    await tick();
+    frame.deliver("initialized", { success: true });
+    frame.answer("isLoggedInRequest", "isLoggedInResponse", { isLoggedIn: true });
+    frame.deliver("loginSuccess", { id: "u2", username: "bo" });
+    await tick();
+    const error = await pending;
+    expect(error.code).toBe("CONNECTION_RESET");
+    expect(error.outcomeUnknown).toBe(false);
+    expect(error.hint).toBe(STALE_HINT);
+    expect(tokenRequests(frame)).toBe(1);
+    const next = api.auth.getIdentityToken();
+    await tick();
+    expect(tokenRequests(frame)).toBe(2);
+    answerToken(frame, { ...TOKEN, token: "token-u2" });
+    expect(await next).toBe("token-u2");
+  });
+
+  it("resolves a call made while Lucra restarts with a new token when the same user logs back in", async () => {
+    const { frame, session, api } = await cachedTokenSetup();
+    session.restart(buildUrl(urls, HOME_PATH));
+    const pending = api.auth.getIdentityToken();
+    await tick();
+    await connectLoggedIn(frame);
+    await tick();
+    expect(tokenRequests(frame)).toBe(2);
+    answerToken(frame, { ...TOKEN, token: "token-2" });
+    expect(await pending).toBe("token-2");
+  });
+
+  it("rejects a call made while the login is confirmed after a restart when another user logs in", async () => {
+    const { frame, auth, api } = setup();
+    await connectLoggedIn(frame);
+    frame.deliver("initialized", { success: true });
+    await tick();
+    expect(auth.getState()).toMatchObject({ status: "loading", user: { id: "u1" } });
+    const pending = caught(api.auth.getIdentityToken());
+    frame.answer("isLoggedInRequest", "isLoggedInResponse", { isLoggedIn: true });
+    frame.deliver("loginSuccess", { id: "u2", username: "bo" });
+    await tick();
+    const error = await pending;
+    expect(error.code).toBe("CONNECTION_RESET");
+    expect(error.hint).toBe(STALE_HINT);
+    expect(tokenRequests(frame)).toBe(0);
+  });
+
   it("clears the cached token on destroy()", async () => {
     const { frame, api } = await cachedTokenSetup();
     api.destroy();

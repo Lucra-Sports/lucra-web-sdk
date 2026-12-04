@@ -131,9 +131,10 @@ string: do not decode, store, or log it in the page. The server must verify it a
 [Verifying the token on your server](../../3.0_headless_client.md#verifying-the-token-on-your-server),
 and **must check that `embed_origin` is one of the app's own page origins, refusing a token
 without it**. It never returns a token for a user other than the one logged in when it was
-called: if the user logs out, another user logs in, or Lucra restarts while it waits, it rejects
-with `CONNECTION_RESET`, or `NOT_LOGGED_IN` when nobody is logged in by then, and is safe to call
-again. It needs a Lucra environment that supports identity tokens, and rejects with `TIMEOUT`
+called. It rejects with `CONNECTION_RESET`, or `NOT_LOGGED_IN` when nobody is logged in by then,
+and is safe to call again, if another user is logged in by the time it asks Lucra, or if the
+user logs out, another user logs in, or Lucra restarts after it asked. A call made while nobody
+is logged in yet waits for whoever logs in. It needs a Lucra environment that supports identity tokens, and rejects with `TIMEOUT`
 until then.
 
 **Checkpoint:** after `await lucra.present.login()` resolves `"completed"`,

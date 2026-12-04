@@ -231,6 +231,13 @@ export function createApi(options) {
         tokenRequest = request;
         return request;
     };
+    const userChangedSince = (caller) => {
+        if (caller === null) {
+            return false;
+        }
+        const current = auth.getState().user;
+        return current === null || !isSameUser(caller, current);
+    };
     const identityToken = (forceRefresh) => {
         if (!forceRefresh && hasLifeLeft(cachedToken)) {
             return cachedToken.token;
@@ -293,7 +300,13 @@ export function createApi(options) {
                     return invalid(problem);
                 }
                 const forceRefresh = tokenOptions?.forceRefresh === true;
-                return ready(true).then(() => identityToken(forceRefresh));
+                const caller = auth.getState().user;
+                return ready(true).then(() => {
+                    if (userChangedSince(caller)) {
+                        throw staleTokenReset();
+                    }
+                    return identityToken(forceRefresh);
+                });
             },
         },
         tournaments: {
