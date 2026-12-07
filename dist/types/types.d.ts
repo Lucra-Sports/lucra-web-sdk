@@ -42,6 +42,7 @@ export declare enum LucraClientMessageType {
     claimTournamentRewardResponse = "claimTournamentRewardResponse",
     claimAchievementResponse = "claimAchievementResponse",
     markAchievementViewedResponse = "markAchievementViewedResponse",
+    markTournamentRoundViewedResponse = "markTournamentRoundViewedResponse",
     updateUserResponse = "updateUserResponse",
     submitDemographicsResponse = "submitDemographicsResponse",
     identityTokenResponse = "identityTokenResponse",
@@ -78,6 +79,7 @@ export declare enum MessageTypeToLucraClient {
     claimTournamentRewardRequest = "claimTournamentRewardRequest",
     claimAchievementRequest = "claimAchievementRequest",
     markAchievementViewedRequest = "markAchievementViewedRequest",
+    markTournamentRoundViewedRequest = "markTournamentRoundViewedRequest",
     updateUserRequest = "updateUserRequest",
     submitDemographicsRequest = "submitDemographicsRequest",
     identityTokenRequest = "identityTokenRequest",
@@ -341,6 +343,7 @@ export type LucraClaimTournamentRewardResult = LucraClaimTournamentRewardBody;
 export type LucraTournament = {
     matchupId: string;
     canJoinTournament?: boolean | null;
+    isUserPresent?: boolean | null;
     matchup?: {
         starts_at?: string | null;
         expires_at?: string | null;
@@ -350,6 +353,7 @@ export type LucraTournament = {
             buy_in_amount: number;
             icon_url?: string | null;
             type: string;
+            max_attempts?: number | null;
         } | null;
         pool_payout_reward_structures: {
             place: number;
@@ -507,6 +511,15 @@ export type LucraTournamentResponse = {
 export type LucraJoinTournamentResponse = {
     matchupId: string;
 };
+export type LucraJoinTournamentBody = {
+    matchupId: string;
+    joinCode?: string;
+};
+export type LucraMarkTournamentRoundViewedBody = {
+    matchupId: string;
+    attempt: number;
+};
+export type LucraMarkTournamentRoundViewedResult = LucraMarkTournamentRoundViewedBody;
 export type LucraPlayStyle = "GROUP_VS_GROUP" | "FREE_FOR_ALL";
 export type LucraMatchupStatus = "OPEN" | "CONFIRMED" | "LOCKED" | "PENDING_OUTCOMES" | "ON_HOLD" | "DISPUTE" | "CLOSED" | "CLOSED_TIE" | "CANCELED_BY_OWNER" | "CANCELED_DISPUTE" | "CANCELED_GAME_CANCELED" | "CANCELED_NOT_ACCEPTED" | "CANCELED_PLAYER_INACTIVE" | "CANCELED_THROUGH_API" | "CANCELED_TIMEOUT";
 export type LucraCashStake = {
@@ -662,6 +675,8 @@ export declare enum LucraApiErrorCode {
     invalidAtStake = "INVALID_AT_STAKE",
     invalidRewardType = "INVALID_REWARD_TYPE",
     invalidPlayStyle = "INVALID_PLAY_STYLE",
+    attemptNotFinished = "ATTEMPT_NOT_FINISHED",
+    noAttemptsRemaining = "NO_ATTEMPTS_REMAINING",
     apiError = "API_ERROR"
 }
 export type LucraApiErrorBody = {
@@ -706,6 +721,7 @@ export type LucraPresentMinigameBody = {
     mode: LucraMinigameMode;
     amount?: number;
     matchupId?: string;
+    joinCode?: string;
 };
 export type LucraPresentMinigameResponse = {
     sessionId: string;

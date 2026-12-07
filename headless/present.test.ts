@@ -1734,6 +1734,9 @@ describe("createPresent: minigame", () => {
       { gameId: "g1", mode: "1v1", matchupId: "t1" },
       { gameId: "g1", mode: "practice", matchupId: "t1" },
       { gameId: "g1", mode: "free_for_all", amount: 5, matchupId: "t1" },
+      { gameId: "g1", mode: "tournament", matchupId: "t1", joinCode: 7 },
+      { gameId: "g1", mode: "1v1", amount: 5, joinCode: "ABC123" },
+      { gameId: "g1", mode: "practice", joinCode: "ABC123" },
       { gameId: "g1", mode: "1v1", signal: {} },
     ]) {
       const error = await caught(present.minigame(input as never));
@@ -1802,18 +1805,25 @@ describe("createPresent: minigame", () => {
       signal: new AbortController().signal,
     });
     await tick();
-    expect(frame.lastPosted("presentMinigameRequest")?.body).toEqual({ gameId: "g2", mode: "practice" });
+    expect(frame.lastPosted("presentMinigameRequest")?.body).toStrictEqual({ gameId: "g2", mode: "practice" });
     answer(frame, { sessionId: "s2", matchupId: null });
     await tick();
     frame.deliver("minigameClosed", { sessionId: "s2" });
     expect(await game).toEqual({ status: "completed", sessionId: "s2", matchupId: null });
-    const free = present.minigame({ gameId: "g3", mode: "tournament", amount: 0, matchupId: "t1" });
-    await tick();
-    expect(frame.lastPosted("presentMinigameRequest")?.body).toEqual({
+    const free = present.minigame({
       gameId: "g3",
       mode: "tournament",
       amount: 0,
       matchupId: "t1",
+      joinCode: "ABC123",
+    });
+    await tick();
+    expect(frame.lastPosted("presentMinigameRequest")?.body).toStrictEqual({
+      gameId: "g3",
+      mode: "tournament",
+      amount: 0,
+      matchupId: "t1",
+      joinCode: "ABC123",
     });
     present.dismiss();
     answer(frame, { sessionId: "s3", matchupId: "t1" });

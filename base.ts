@@ -14,7 +14,10 @@ import {
   type LucraTournamentLeaderboardInput,
   type LucraTournamentLeaderboardResponse,
   type LucraAutoJoinedTournamentsBody,
+  type LucraJoinTournamentBody,
   type LucraJoinTournamentResponse,
+  type LucraMarkTournamentRoundViewedBody,
+  type LucraMarkTournamentRoundViewedResult,
   type LucraMatchup,
   type LucraMatchupDetails,
   type LucraCreateRecreationalGameInput,
@@ -174,6 +177,14 @@ export class LucraClientBase extends EventTarget {
     LucraClientMessageType.tournamentLeaderboardResponse,
     "tournamentLeaderboard"
   );
+  private _markTournamentRoundViewedRequest = this._request<
+    LucraMarkTournamentRoundViewedResult,
+    LucraMarkTournamentRoundViewedBody
+  >(
+    MessageTypeToLucraClient.markTournamentRoundViewedRequest,
+    LucraClientMessageType.markTournamentRoundViewedResponse,
+    "markTournamentRoundViewed"
+  );
   private _matchupRequest = this._request<LucraMatchup, { matchupId: string }>(
     MessageTypeToLucraClient.matchupRequest,
     LucraClientMessageType.matchupResponse,
@@ -230,7 +241,7 @@ export class LucraClientBase extends EventTarget {
   );
   private _joinTournamentRequest = this._request<
     LucraJoinTournamentResponse,
-    { matchupId: string }
+    LucraJoinTournamentBody
   >(
     MessageTypeToLucraClient.joinTournamentRequest,
     LucraClientMessageType.joinTournamentResponse,
@@ -1117,9 +1128,18 @@ export class LucraClientBase extends EventTarget {
         offset: pagination?.offset,
       });
     },
-    joinTournament: async (tournamentId: string): Promise<LucraJoinTournamentResponse> => {
+    joinTournament: async (
+      tournamentId: string,
+      options?: { joinCode?: string }
+    ): Promise<LucraJoinTournamentResponse> => {
       this._assertOpen("call api.joinTournament");
-      return this._joinTournamentRequest.send({ matchupId: tournamentId });
+      const body: LucraJoinTournamentBody = { matchupId: tournamentId };
+      if (options?.joinCode !== undefined) body.joinCode = options.joinCode;
+      return this._joinTournamentRequest.send(body);
+    },
+    markTournamentRoundViewed: async (tournamentId: string, attempt: number): Promise<void> => {
+      this._assertOpen("call api.markTournamentRoundViewed");
+      await this._markTournamentRoundViewedRequest.send({ matchupId: tournamentId, attempt });
     },
     autoJoinTournaments: async (): Promise<LucraAutoJoinedTournamentsBody> => {
       this._assertOpen("call api.autoJoinTournaments");

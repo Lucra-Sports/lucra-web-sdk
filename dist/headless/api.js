@@ -6,6 +6,8 @@ const SPECS = {
     tournamentsList: read(MessageTypeToLucraClient.tournamentsRequest, LucraClientMessageType.tournamentsResponse),
     tournamentsGet: read(MessageTypeToLucraClient.tournamentRequest, LucraClientMessageType.tournamentResponse),
     tournamentsLeaderboard: read(MessageTypeToLucraClient.tournamentLeaderboardRequest, LucraClientMessageType.tournamentLeaderboardResponse),
+    // Sent with sendNow, like authUpdateUser: the attempt is the logged in user's own.
+    tournamentsMarkRoundViewed: read(MessageTypeToLucraClient.markTournamentRoundViewedRequest, LucraClientMessageType.markTournamentRoundViewedResponse),
     // A failed tournament join is safe to try again, so API_ERROR is not "unknown".
     tournamentsJoin: write(MessageTypeToLucraClient.joinTournamentRequest, LucraClientMessageType.joinTournamentResponse, false),
     tournamentsAutoJoin: write(MessageTypeToLucraClient.autoJoinTournamentsRequest, LucraClientMessageType.autoJoinedTournaments, false),
@@ -313,8 +315,19 @@ export function createApi(options) {
             list: () => send(SPECS.tournamentsList, null, false).then((r) => r.tournaments),
             get: (tournamentId) => send(SPECS.tournamentsGet, { matchupId: tournamentId }, true).then((r) => r.tournament),
             leaderboard: (tournamentId, page) => send(SPECS.tournamentsLeaderboard, { matchupId: tournamentId, limit: page?.limit, offset: page?.offset }, true).then((r) => r.ui_tournament_details),
-            join: (tournamentId) => sendWrite(SPECS.tournamentsJoin, { matchupId: tournamentId }),
+            join: (tournamentId, joinOptions) => {
+                const body = { matchupId: tournamentId };
+                if (joinOptions?.joinCode !== undefined)
+                    body.joinCode = joinOptions.joinCode;
+                return sendWrite(SPECS.tournamentsJoin, body);
+            },
             autoJoin: () => sendWrite(SPECS.tournamentsAutoJoin, null),
+            // Lucra stores the attempt as a whole number.
+            markRoundViewed: (tournamentId, attempt) => {
+                if (!Number.isInteger(attempt))
+                    return invalid("attempt must be a whole number.");
+                return sendNow(SPECS.tournamentsMarkRoundViewed, { matchupId: tournamentId, attempt }, "lucra.tournaments.markRoundViewed()");
+            },
         },
         matchups: {
             get: (matchupId) => send(SPECS.matchupsGet, { matchupId }, false),

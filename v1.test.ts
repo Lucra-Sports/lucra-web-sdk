@@ -492,6 +492,21 @@ describe("LucraClient.api.joinTournament", () => {
     });
   });
 
+  it("posts joinCode only when given", () => {
+    const client = markOpen(LucraClient.initialize(baseConfig));
+    const sendMessage = mock((_message: any) => {});
+    (client as any)._sendMessage = sendMessage;
+
+    client.api.joinTournament("some-id", { joinCode: "ABC123" }).catch(() => {});
+    client.api.joinTournament("other-id", {}).catch(() => {});
+
+    expect(sendMessage.mock.calls[0][0].body).toStrictEqual({
+      matchupId: "some-id",
+      joinCode: "ABC123",
+    });
+    expect(sendMessage.mock.calls[1][0].body).toStrictEqual({ matchupId: "other-id" });
+  });
+
   it("resolves with the data when a joinTournamentResponse message arrives", async () => {
     const client = markOpen(LucraClient.initialize(baseConfig));
     const promise = client.api.joinTournament("some-id");
@@ -547,6 +562,8 @@ describe("LucraClient.api.joinTournament", () => {
       LucraApiErrorCode.invalidAtStake,
       LucraApiErrorCode.invalidRewardType,
       LucraApiErrorCode.invalidPlayStyle,
+      LucraApiErrorCode.attemptNotFinished,
+      LucraApiErrorCode.noAttemptsRemaining,
       LucraApiErrorCode.apiError,
     ];
 
@@ -818,6 +835,35 @@ describe("LucraClient.api.tournament", () => {
     });
 
     expect(await promise).toEqual({ tournament: null });
+  });
+});
+
+describe("LucraClient.api.markTournamentRoundViewed", () => {
+  it("posts a markTournamentRoundViewedRequest message with the matchupId and attempt", () => {
+    const client = markOpen(LucraClient.initialize(baseConfig));
+    const sendMessage = mock(() => {});
+    (client as any)._sendMessage = sendMessage;
+
+    client.api.markTournamentRoundViewed("abc", 2).catch(() => {});
+
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "markTournamentRoundViewedRequest",
+      body: { matchupId: "abc", attempt: 2 },
+      requestId: expect.any(String),
+    });
+  });
+
+  it("resolves with nothing when a markTournamentRoundViewedResponse message arrives", async () => {
+    const client = markOpen(LucraClient.initialize(baseConfig));
+    const promise = client.api.markTournamentRoundViewed("abc", 2);
+
+    await deliver(client, {
+      type: "markTournamentRoundViewedResponse",
+      data: { matchupId: "abc", attempt: 2 },
+    });
+
+    expect(await promise).toBeUndefined();
   });
 });
 
@@ -2015,6 +2061,7 @@ describe("LucraClientNotOpen", () => {
       () => client.api.tournament("abc"),
       () => client.api.tournamentLeaderboard("abc"),
       () => client.api.joinTournament("abc"),
+      () => client.api.markTournamentRoundViewed("abc", 1),
       () => client.api.autoJoinTournaments(),
       () => client.api.matchup("abc"),
       () => client.api.matchupDetails("abc"),

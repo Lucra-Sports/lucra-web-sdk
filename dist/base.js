@@ -47,6 +47,7 @@ export class LucraClientBase extends EventTarget {
     _tournamentsRequest = this._request(MessageTypeToLucraClient.tournamentsRequest, LucraClientMessageType.tournamentsResponse, "tournaments");
     _tournamentRequest = this._request(MessageTypeToLucraClient.tournamentRequest, LucraClientMessageType.tournamentResponse, "tournament");
     _tournamentLeaderboardRequest = this._request(MessageTypeToLucraClient.tournamentLeaderboardRequest, LucraClientMessageType.tournamentLeaderboardResponse, "tournamentLeaderboard");
+    _markTournamentRoundViewedRequest = this._request(MessageTypeToLucraClient.markTournamentRoundViewedRequest, LucraClientMessageType.markTournamentRoundViewedResponse, "markTournamentRoundViewed");
     _matchupRequest = this._request(MessageTypeToLucraClient.matchupRequest, LucraClientMessageType.matchupResponse, "matchup");
     _matchupDetailsRequest = this._request(MessageTypeToLucraClient.matchupDetailsRequest, LucraClientMessageType.matchupDetailsResponse, "matchupDetails");
     _subscribeMatchupDetailsRequest = this._request(MessageTypeToLucraClient.subscribeMatchupDetailsRequest, LucraClientMessageType.subscribeMatchupDetailsResponse, "subscribeToMatchupDetails", { singleFlight: true });
@@ -786,9 +787,16 @@ export class LucraClientBase extends EventTarget {
                 offset: pagination?.offset,
             });
         },
-        joinTournament: async (tournamentId) => {
+        joinTournament: async (tournamentId, options) => {
             this._assertOpen("call api.joinTournament");
-            return this._joinTournamentRequest.send({ matchupId: tournamentId });
+            const body = { matchupId: tournamentId };
+            if (options?.joinCode !== undefined)
+                body.joinCode = options.joinCode;
+            return this._joinTournamentRequest.send(body);
+        },
+        markTournamentRoundViewed: async (tournamentId, attempt) => {
+            this._assertOpen("call api.markTournamentRoundViewed");
+            await this._markTournamentRoundViewedRequest.send({ matchupId: tournamentId, attempt });
         },
         autoJoinTournaments: async () => {
             this._assertOpen("call api.autoJoinTournaments");

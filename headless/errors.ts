@@ -16,6 +16,8 @@ export const LucraErrorCode = {
   INVALID_AT_STAKE: "INVALID_AT_STAKE",
   INVALID_REWARD_TYPE: "INVALID_REWARD_TYPE",
   INVALID_PLAY_STYLE: "INVALID_PLAY_STYLE",
+  ATTEMPT_NOT_FINISHED: "ATTEMPT_NOT_FINISHED",
+  NO_ATTEMPTS_REMAINING: "NO_ATTEMPTS_REMAINING",
   API_ERROR: "API_ERROR",
   // Raised by the SDK itself.
   NOT_LOGGED_IN: "NOT_LOGGED_IN",
@@ -69,6 +71,8 @@ const DEFAULT_MESSAGE: Record<LucraErrorCode, string> = {
   INVALID_AT_STAKE: "The amount is not valid",
   INVALID_REWARD_TYPE: "The reward is not valid",
   INVALID_PLAY_STYLE: "The game format is not valid",
+  ATTEMPT_NOT_FINISHED: "Your last attempt is not finished yet",
+  NO_ATTEMPTS_REMAINING: "You have no attempts left",
   API_ERROR: "Something went wrong",
   NOT_LOGGED_IN: "Please log in to continue",
   NOT_FOUND: "This could not be found",

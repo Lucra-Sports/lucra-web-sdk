@@ -570,7 +570,7 @@ export function createPresent(options: {
       if (typeof input !== "object" || input === null) {
         return invalid("lucra.present.minigame() takes { gameId, mode }.");
       }
-      const { gameId, mode, amount, matchupId, signal, presentation } = input;
+      const { gameId, mode, amount, matchupId, joinCode, signal, presentation } = input;
       if (!isText(gameId)) return invalid("gameId must be a non empty string.");
       if (!MINIGAME_MODES.includes(mode)) {
         return invalid('mode must be "practice", "1v1", "free_for_all", or "tournament".');
@@ -590,10 +590,17 @@ export function createPresent(options: {
       if (mode !== "tournament" && matchupId !== undefined) {
         return invalid('matchupId is only for mode "tournament". Leave it out for other modes.');
       }
+      if (joinCode !== undefined && typeof joinCode !== "string") {
+        return invalid("joinCode must be a string.");
+      }
+      if (mode !== "tournament" && joinCode !== undefined) {
+        return invalid('joinCode is only for mode "tournament". Leave it out for other modes.');
+      }
       // Only the fields given. The signal and presentation are not part of it.
       const body: LucraPresentMinigameBody = { gameId, mode };
       if (amount !== undefined) body.amount = amount;
       if (matchupId !== undefined) body.matchupId = matchupId;
+      if (joinCode !== undefined) body.joinCode = joinCode;
 
       let started: LucraPresentMinigameResponse | undefined;
       return present<Extract<LucraMinigameResult, { status: "completed" }>>(

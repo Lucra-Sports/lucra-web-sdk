@@ -25,6 +25,8 @@ const API_ERROR_MESSAGES = {
     [LucraApiErrorCode.invalidAtStake]: "The stake is invalid",
     [LucraApiErrorCode.invalidRewardType]: "The reward type is invalid",
     [LucraApiErrorCode.invalidPlayStyle]: "The play style is invalid",
+    [LucraApiErrorCode.attemptNotFinished]: "The user's previous attempt is not finished yet",
+    [LucraApiErrorCode.noAttemptsRemaining]: "The user has no attempts remaining",
     [LucraApiErrorCode.apiError]: "The request could not be completed",
 };
 // Thrown (as a promise rejection) by Lucra API calls when the web-app reports a
