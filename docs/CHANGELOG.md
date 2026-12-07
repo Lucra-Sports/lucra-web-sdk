@@ -6,6 +6,10 @@
 
 - **Preview:** for the special case where your own server must know which Lucra user is calling (most integrations do not need it), `lucra.auth.getIdentityToken()` on the headless client resolves to an identity token: a JWT that Lucra signs for the logged in user, for the page to send to its own server as `Authorization: Bearer`. The SDK keeps the token in memory while more than 60 seconds of its life remain. Pass `{ forceRefresh: true }` once after your server answers `401`. It never returns a token for a user other than the one logged in when it was called: if another user is logged in by the time it asks Lucra, or the user changes or Lucra restarts after it asked, it rejects with `CONNECTION_RESET`, or `NOT_LOGGED_IN` when nobody is logged in, and is safe to call again. Your server must verify the token, including its `embed_origin` claim. New message types `identityTokenRequest` and `identityTokenResponse`. New type `LucraIdentityTokenResponse` from `lucra-web-sdk/types`. Where Lucra does not answer it yet, it rejects with `TIMEOUT` after 15 seconds. See [Proving the user to your server](3.0_headless_client.md#proving-the-user-to-your-server).
 
+### Fixed
+
+- **Preview:** a second `lucra.present.login()` while a login screen waits or shows, with no `phoneNumber` or the same one, now joins that screen and settles with its result instead of reloading Lucra. The reload left a sign-in popup the user had open on a blank `/authorize/resume` page, and the login was lost. This covers `lucra.withRemediation()` calls that need login and `useLucraScreen("login")` running again. After the user leaves login, the next `login()` with no `phoneNumber` or the same one reopens the same page without a reload, so a sign-in in progress can still finish. A different `phoneNumber` still reloads Lucra. See [Keep the Lucra frame while the user logs in](3.0_headless_client.md#keep-the-lucra-frame-while-the-user-logs-in).
+
 ## [v1.29.0]
 
 ### Added

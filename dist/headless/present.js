@@ -6,10 +6,18 @@ import { HOME_PATH, buildUrl, navigateTarget } from "./url.js";
 const PHONE_NUMBER = /^[0-9]{10}$/;
 const MINIGAME_MODES = ["practice", "1v1", "free_for_all", "tournament"];
 const isText = (value) => typeof value === "string" && value !== "";
+// No phone number, or the same one, asks for the same login.
+const sameLogin = (phoneNumber, made) => phoneNumber === undefined || phoneNumber === made.phoneNumber;
 export function createPresent(options) {
     const { session, auth, frame, urls, activity, whenWriteSettled, startMinigame } = options;
-    // The overlay screen on show, if any. Only one at a time.
+    // The latest screen call, on show or waiting to show.
     let current = null;
+    // Set while Lucra's page is its login page, with the phone number it was
+    // loaded with. A login opens on it as it is: a reload would lose a login the
+    // user started there, for example in Auth0's popup, which answers only the
+    // page that opened it. `restarting` is true until the restart that loaded
+    // it starts.
+    let loginPage = null;
     // The Add Funds window, while it is open.
     let popup = null;
     let destroyed = false;
@@ -23,9 +31,13 @@ export function createPresent(options) {
         state = { screen };
         changes.emit("change", state);
     };
-    const navigate = (path) => session.post(MessageTypeToLucraClient.navigate, {
-        pathname: navigateTarget(urls, path),
-    });
+    const navigate = (path) => {
+        // Lucra leaves its login page.
+        loginPage = null;
+        session.post(MessageTypeToLucraClient.navigate, {
+            pathname: navigateTarget(urls, path),
+        });
+    };
     const goHome = () => {
         if (session.status() === "connected")
             navigate(HOME_PATH);
@@ -39,9 +51,44 @@ export function createPresent(options) {
         gameOutOfSight = false;
         navigate(HOME_PATH);
     };
-    const present = (screen, callOptions) => {
+    // A call waiting on a screen. Its signal ends only its own wait while another
+    // call still waits. The last call's signal dismisses the screen, as a lone
+    // call's always has.
+    const wait = (handle, result, signal) => {
+        handle.waiting += 1;
+        if (!signal)
+            return result;
+        return new Promise((resolve, reject) => {
+            const stop = () => signal.removeEventListener("abort", onAbort);
+            const onAbort = () => {
+                // Once the screen has ended, its result stands.
+                if (current !== handle || handle.waiting === 1) {
+                    handle.dismiss("aborted");
+                    return;
+                }
+                handle.waiting -= 1;
+                stop();
+                resolve({ status: "dismissed", reason: "aborted" });
+            };
+            signal.addEventListener("abort", onAbort);
+            // A state listener may have aborted it while the old screen closed.
+            if (signal.aborted)
+                onAbort();
+            result.then((value) => {
+                stop();
+                resolve(value);
+            }, (error) => {
+                stop();
+                reject(error);
+            });
+        });
+    };
+    const present = (screen, 
+    // Only login passes a phone number.
+    callOptions) => {
         const signal = callOptions?.signal;
         const presentation = callOptions?.presentation;
+        const phoneNumber = callOptions?.phoneNumber;
         if (destroyed)
             return Promise.reject(new LucraError(LucraErrorCode.DESTROYED));
         // Checked before anything changes, so a bad value cannot leave a screen
@@ -61,13 +108,22 @@ export function createPresent(options) {
         if (signal?.aborted) {
             return Promise.resolve({ status: "dismissed", reason: "aborted" });
         }
+        // A login while a login is current joins it instead of reloading Lucra
+        // under the user, unless it asks for another phone number. Only the latest
+        // call is current, so a login that ended or was replaced is never joined.
+        const open = screen.name === "login" ? current : null;
+        if (open?.login && sameLogin(phoneNumber, open.login)) {
+            return wait(open, open.login.result, signal);
+        }
         // A new screen replaces the one on show. A loop, because a state listener
         // told the old screen closed may start another screen.
         while (current)
             current.dismiss("replaced");
         // Set before the first await, so a write started right after is refused.
         activity.screenOpen = true;
-        return new Promise((resolve, reject) => {
+        // This call's entry in `current`, set as the call starts below.
+        let handle;
+        const result = new Promise((resolve, reject) => {
             let overlay = null;
             let done = false;
             // True while screen.start runs. A dismissal then waits for its answer.
@@ -102,26 +158,16 @@ export function createPresent(options) {
                 else
                     resolve(outcome.result);
             };
-            const handle = {
+            handle = {
                 dismiss: (reason) => {
                     // The first reason wins.
                     if (starting)
                         dismissedWhileStarting ??= reason;
                     finish({ result: { status: "dismissed", reason } });
                 },
+                waiting: 0,
             };
             current = handle;
-            // The signal ends only this call. Once it has finished, for example
-            // because another screen replaced it, the listener is gone.
-            if (signal) {
-                const onAbort = () => handle.dismiss("aborted");
-                signal.addEventListener("abort", onAbort);
-                cleanups.push(() => signal.removeEventListener("abort", onAbort));
-                // A state listener may have aborted it while the old screen closed,
-                // before the listener above was added.
-                if (signal.aborted)
-                    handle.dismiss("aborted");
-            }
             (async () => {
                 await session.whenConnected();
                 if (screen.needsLogin)
@@ -233,6 +279,9 @@ export function createPresent(options) {
                 closeIfLucraFails();
             })().catch((error) => finish({ error }));
         });
+        if (screen.name === "login")
+            handle.login = { phoneNumber, result };
+        return wait(handle, result, signal);
     };
     const page = (name, path, completeOn) => (pageOptions) => present({
         name,
@@ -253,7 +302,21 @@ export function createPresent(options) {
     // this listener and would mark the game again.
     const unsubscribeRestart = session.on(LucraClientMessageType.initialized, () => {
         gameOutOfSight = false;
+        // Only the start of login's own restart keeps its page. A reload Lucra
+        // makes itself may land elsewhere or drop the login hint, and loses any
+        // login in progress anyway.
+        if (loginPage?.restarting)
+            loginPage.restarting = false;
+        else
+            loginPage = null;
     });
+    // Lucra leaves its login page after a login: loginOnly sends it to its blank
+    // home route. A logout leaves it too.
+    const leaveLoginPage = () => {
+        loginPage = null;
+    };
+    const unsubscribeLoginSuccess = session.on(LucraClientMessageType.loginSuccess, leaveLoginPage);
+    const unsubscribeLogout = session.on(LucraClientMessageType.logoutComplete, leaveLoginPage);
     const unsubscribePopup = session.on(LUCRA_POPUP_MESSAGE_TYPE, (data) => {
         const result = data;
         if ((result?.toastType === "success" || result?.toastType === "error") &&
@@ -291,14 +354,22 @@ export function createPresent(options) {
                 // Restarts Lucra at its login page. The screen opens once Lucra has
                 // started there, so the user never sees the page reload. `loginOnly`
                 // makes it return to its blank home route after the login instead of
-                // its own home screen.
+                // its own home screen. Skips the restart while Lucra is still on that page.
                 load: () => {
+                    if (loginPage && sameLogin(phoneNumber, loginPage))
+                        return session.whenConnected();
                     session.restart(buildUrl(urls, "", {
                         login: "true",
                         loginOnly: "true",
                         loginHint: phoneNumber,
                     }));
-                    return session.whenConnected();
+                    loginPage = { phoneNumber, restarting: true };
+                    // A page that never started holds no login, so the next login
+                    // loads it again instead of waiting on it.
+                    return session.whenConnected().catch((error) => {
+                        loginPage = null;
+                        throw error;
+                    });
                 },
                 completeOn: LucraClientMessageType.loginSuccess,
                 completed: (data) => ({
@@ -465,6 +536,8 @@ export function createPresent(options) {
             unsubscribePopup();
             unsubscribeLateStart();
             unsubscribeRestart();
+            unsubscribeLoginSuccess();
+            unsubscribeLogout();
             changes.clear();
         },
     };

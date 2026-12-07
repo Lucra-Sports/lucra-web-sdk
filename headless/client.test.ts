@@ -131,6 +131,32 @@ describe("createClient", () => {
     expect(count(frame, "joinTournamentRequest")).toBe(1);
   });
 
+  it("withRemediation: two calls that need a login share one, then both run again", async () => {
+    const { frame, client } = setup();
+    frame.deliver("initialized", { success: true });
+    frame.answer("isLoggedInRequest", "isLoggedInResponse", { isLoggedIn: false });
+    await tick();
+    const listed = client.withRemediation(() => client.achievements.list());
+    const joined = client.withRemediation(() => client.tournaments.join("t1"));
+    await tick();
+    // One reload to the login page, not one per call.
+    expect(frame.urls.length).toBe(2);
+    frame.deliver("initialized", { success: true });
+    frame.answer("isLoggedInRequest", "isLoggedInResponse", { isLoggedIn: false });
+    await tick();
+    expect(client.present.getState().screen).toBe("login");
+    expect(frame.overlaysOpened).toBe(1);
+    frame.deliver("loginSuccess", USER);
+    await tick();
+    expect(count(frame, "achievementsRequest")).toBe(1);
+    expect(count(frame, "joinTournamentRequest")).toBe(1);
+    frame.answer("achievementsRequest", "achievementsResponse", { achievements: [{ id: "a1" }] });
+    frame.answer("joinTournamentRequest", "joinTournamentResponse", { matchupId: "t1" });
+    expect(await listed).toEqual([{ id: "a1" }]);
+    expect(await joined).toEqual({ matchupId: "t1" });
+    expect(frame.urls.length).toBe(2);
+  });
+
   it("withRemediation rejects with the call's error when the user leaves the fix", async () => {
     const { frame, client } = setup();
     await connectLoggedIn(frame);
