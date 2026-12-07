@@ -2643,6 +2643,23 @@ describe("LucraClient login() reload", () => {
     expect(srcs).toHaveLength(2);
   });
 
+  it("ignores an initialized from a minigame trigger frame", async () => {
+    const { client, srcs } = loginClient();
+    const triggerWindow = {} as Window;
+    (client as any).triggerFrames.set(triggerWindow, {});
+    open(client).login();
+
+    await (client as any)._eventListener({
+      origin: "https://test-tenant.sandbox.lucrasports.com",
+      source: triggerWindow,
+      data: { type: "initialized", data: { success: true } },
+    });
+    await initialized(client);
+    open(client).login();
+
+    expect(srcs).toHaveLength(1);
+  });
+
   it("mounts a fresh frame after close(), and that frame counts as the login page", () => {
     const { client } = loginClient();
     open(client).login();

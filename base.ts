@@ -1021,9 +1021,12 @@ export class LucraClientBase extends EventTarget {
     return true;
   }
 
-  protected _handleInitialized(body: LucraInitializedBody) {
-    if (this._loginPage?.loaded) this._loginPage = null;
-    else if (this._loginPage) this._loginPage.loaded = true;
+  protected _handleInitialized(body: LucraInitializedBody, fromTriggerFrame = false) {
+    // A minigame trigger frame is not the login page's frame.
+    if (!fromTriggerFrame) {
+      if (this._loginPage?.loaded) this._loginPage = null;
+      else if (this._loginPage) this._loginPage.loaded = true;
+    }
     if (body.success) {
       this._isInitialized = true;
       this._readyResolve();

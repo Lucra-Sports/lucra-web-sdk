@@ -157,7 +157,7 @@ export declare class LucraClientBase extends EventTarget {
     protected _settleApiResponse(responseType: string, data: unknown, requestId?: string): boolean;
     protected _rejectApiRequest(requestType: string, body: LucraApiErrorBody, requestId?: string): void;
     protected _resolveTrigger(win: Window, data: LucraStartMinigamesSessionResponse): boolean;
-    protected _handleInitialized(body: LucraInitializedBody): void;
+    protected _handleInitialized(body: LucraInitializedBody, fromTriggerFrame?: boolean): void;
     protected _handleUserInfo(body: SDKLucraUser): void;
     protected _handleLoginSuccess(): void;
     protected _handleLogoutComplete(): void;
