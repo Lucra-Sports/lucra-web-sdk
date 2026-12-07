@@ -58,6 +58,7 @@ export declare class LucraClientBase extends EventTarget {
     private env;
     protected urlOrigin: string;
     private url;
+    private _loginPage;
     private messages;
     private locationId;
     private autoJoin;
