@@ -54,7 +54,7 @@ is unchanged by the preview.
 - **Lucra stays hidden until `lucra.present.*`.** Everything else returns data for your own UI.
 - **Plan for screens with no exit.** Some Lucra screens have no exit control yet, and the SDK
   draws none. A screen covers or dims your page, so close it from your app with
-  `lucra.present.dismiss()` or the call's `signal`, for example when the user navigates away.
+  `lucra.present.dismiss()` or the call's `signal`, for example when navigation starts.
 - **Every failure is a `LucraError`.** For a change the user started, prefer
   `lucra.withRemediation()`, unless the app handles these steps itself: Lucra shows what the user
   needs, then the call runs again. Pass it one Lucra call. What still rejects goes to your own UI.
@@ -363,8 +363,8 @@ and `lucra.auth`, and have a human run login and Add Funds.
 - **Live updates:** `lucra.matchups.watch(matchupId, { onUpdate, onError })` returns `{ stop }`.
   It watches one matchup at a time: a watch on another matchup replaces it, and the old one gets
   `onError` with `CANCELLED`. Never call `watch()` once per card in a list: only the last one
-  stays live. The user's own `accept` and `cancel` arrive as updates too, so no refetch is needed
-  while the watch is live.
+  stays live. The user's own `accept` and `cancel` arrive as updates while the watch is live, but
+  no API says whether it still is: read the matchup again after either one settles.
 - Matchup data names other users, and `lucra.auth` holds the user's own personal details. Do not
   log either or send it to analytics.
 
@@ -412,7 +412,7 @@ their calls are `LucraClient` calls.
 | `CONNECTION_RESET` | Lucra restarted while the call waited. A read gets it only after a second restart | Read back after a write |
 | `UNSUPPORTED_ENVIRONMENT` | Created with no browser, for example during server rendering | Create it in browser code |
 | `onError` called with `CANCELLED` | A watch on another matchup replaced this one | Watch one matchup at a time |
-| The user is stuck on a Lucra screen | That screen has no exit control, and it covers or dims your page | Close it from your app with `lucra.present.dismiss()` or the call's `signal`, for example when the user navigates away |
+| The user is stuck on a Lucra screen | That screen has no exit control, and it covers or dims your page | Close it from your app with `lucra.present.dismiss()` or the call's `signal`, for example when navigation starts |
 | The login window is stuck on a blank `/authorize/resume` page | The hidden frame was removed or reloaded while the window was open: `lucra.destroy()` from a focus, visibility, or polling handler, or a `login()` with a different `phoneNumber` | Create the client once and keep it. Call `destroy()` only when your user changes, and keep `phoneNumber` the same. See [Keep the Lucra frame while the user logs in](../../3.0_headless_client.md#keep-the-lucra-frame-while-the-user-logs-in) |
 | `lucra.on(...)` never fires after your call | Events report what the user did inside a Lucra screen, never your own calls | Use the resolved promise |
 | `lucra-web-sdk/headless` cannot be resolved | The installed tag or commit predates the headless client, or the bundler does not read the `exports` field (webpack 4, for example) | Pin a tag or commit that includes it. For the bundler, alias `lucra-web-sdk/headless` to `lucra-web-sdk/dist/headless/index.js` |
