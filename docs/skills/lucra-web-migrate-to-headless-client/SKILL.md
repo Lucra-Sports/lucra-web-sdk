@@ -146,12 +146,15 @@ never match. Replace every one from the step 1 list with `isLucraError(error)` a
 - `lucra.auth.getState().user` (`useLucraAuth()` in React) can be `null` for a moment after
   `"loggedIn"`.
 - Load user data when the status turns `"loggedIn"`, and again when the user changes (below),
-  from `lucra.auth.subscribe()`, not once at startup. A startup read made while logged out rejects, and nothing runs it again after a login.
+  from `lucra.auth.subscribe()`, not once at startup. A startup read made while logged out
+  rejects, and nothing runs it again after a login.
 - Drop the previous user's cached data on a logout or a user switch, or the next user sees it.
   In `lucra.auth.subscribe()`, skip `"loading"`, which a Lucra restart passes through. Clear on
-  `"loggedOut"`, and when `user.id` differs from the last one, counting a missing `id` as a
-  value of its own: the user can change while the status stays `"loggedIn"`. A logout inside
-  the profile screen arrives the same way.
+  `"loggedOut"`, and when the user differs from the last one: a different `user.id`, or any new
+  user object without an `id`, as the SDK counts it. The user can change while the status stays
+  `"loggedIn"`. A logout inside the profile screen arrives the same way.
+- A read already sent can answer after that clear, with the previous user's data. Count your
+  clears, note the count when a read starts, and drop its answer if a clear came since.
 - If Lucra cannot connect, the status stays `"loading"` forever. `await lucra.whenConnected()`
   rejects with the reason.
 - `lucra.auth.updateUser()` rejects with `NOT_LOGGED_IN` unless the status is already
@@ -277,7 +280,8 @@ never match. Replace every one from the step 1 list with `isLucraError(error)` a
 - Key your cache by the id you passed, and refetch or invalidate it by that id:
   `details.matchup.id` can differ.
 - Refetch the matchup after `accept()` or `cancel()` settles, whether it succeeded or failed: no
-  API says whether the watch is still live.
+  API says whether the watch is still live. After `outcomeUnknown: true`, the change can still
+  land after that refetch: read again later, or ask the user, and never repeat it on your own.
 
 ### Events
 
