@@ -12,9 +12,12 @@ const WALLET_ORIGINS = {
     production: "https://wallet.lucrasports.com",
 };
 // Origin of the Lucra wallet page the Add Funds popup can move to.
-export function walletOrigin(env) {
+export function walletOriginFor(env) {
     return WALLET_ORIGINS[env];
 }
+// Query parameters on the Add Funds popup URL. They tell the Lucra app that
+// this SDK reads the wallet page's results.
+export const WALLET_RESULTS_PARAMS = { walletResults: "1" };
 // What the wallet page posts to its opener, and the result each settled deposit
 // maps to. The messages match what the Lucra app reports for the same deposit.
 const WALLET_MESSAGE_TYPE = "lucra-wallet";

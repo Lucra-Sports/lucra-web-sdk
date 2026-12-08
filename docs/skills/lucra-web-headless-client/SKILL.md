@@ -48,12 +48,13 @@ is unchanged by the preview.
 - **Create once, then call.** `createLucraClient(config)` returns at once and connects in the
   background. There is no `ready` and no init event: every call waits for Lucra on its own.
 - **Do not gate calls on auth.** A call that needs a user waits out `"loading"`, then rejects
-  with `NOT_LOGGED_IN` if nobody is logged in. `auth.updateUser()` and
-  `auth.submitDemographics()` are the exception: gate them on `"loggedIn"`.
+  with `NOT_LOGGED_IN` if nobody is logged in. `auth.updateUser()`,
+  `auth.submitDemographics()`, and `tournaments.markRoundViewed()` are the exception: gate them
+  on `"loggedIn"`.
 - **Lucra stays hidden until `lucra.present.*`.** Everything else returns data for your own UI.
 - **Plan for screens with no exit.** Some Lucra screens have no exit control yet, and the SDK
   draws none. A screen covers or dims your page, so close it from your app with
-  `lucra.present.dismiss()` or the call's `signal`, for example when the user navigates away.
+  `lucra.present.dismiss()` or the call's `signal`, for example when navigation starts.
 - **Every failure is a `LucraError`.** For a change the user started, prefer
   `lucra.withRemediation()`, unless the app handles these steps itself: Lucra shows what the user
   needs, then the call runs again. Pass it one Lucra call. What still rejects goes to your own UI.
@@ -111,11 +112,11 @@ login.
 
 | Works logged out | Needs a logged in user |
 | --- | --- |
-| `tournaments.list()`, `minigames.list()`, `matchups.get()`, `matchups.getDetails()`, `matchups.watch()`, `present.login()` | `tournaments.get()`, `tournaments.leaderboard()`, `matchups.searchByMetadata()`, `matchups.list()`, `matchups.listByTypeStatus()`, `achievements.list()`, `achievements.markViewed()`, `auth.updateUser()`, `auth.submitDemographics()`, `auth.getIdentityToken()`, `rewards.list()`, every write, every other `present.*` screen |
+| `tournaments.list()`, `minigames.list()`, `matchups.get()`, `matchups.getDetails()`, `matchups.watch()`, `present.login()` | `tournaments.get()`, `tournaments.leaderboard()`, `tournaments.markRoundViewed()`, `matchups.searchByMetadata()`, `matchups.list()`, `matchups.listByTypeStatus()`, `achievements.list()`, `achievements.markViewed()`, `auth.updateUser()`, `auth.submitDemographics()`, `auth.getIdentityToken()`, `rewards.list()`, every write, every other `present.*` screen |
 
 `present.addFunds()` cannot wait out `"loading"`, so it rejects with `NOT_LOGGED_IN` only when
-the status is already `"loggedOut"`. `auth.updateUser()` and `auth.submitDemographics()` do not
-wait either, and reject with `NOT_LOGGED_IN` unless the status is already `"loggedIn"`.
+the status is already `"loggedOut"`. `auth.updateUser()`, `auth.submitDemographics()`, and
+`tournaments.markRoundViewed()` do not wait either, and reject with `NOT_LOGGED_IN` unless the status is already `"loggedIn"`.
 `auth.getIdentityToken()` is not an exception: it waits out `"loading"` like the reads.
 
 **Proving the user to the app's server.** This is for one special case and is not part of a
@@ -143,8 +144,8 @@ until then.
 ## 5. Writes and errors
 
 Writes are what the guide calls changes
-([Changing things](../../3.0_headless_client.md#changing-things)): `tournaments.join()`,
-`tournaments.autoJoin()`, `matchups.create()`, `matchups.accept()`, `matchups.cancel()`,
+([Changing things](../../3.0_headless_client.md#changing-things)): `tournaments.join()` (pass
+`{ joinCode }` for a private tournament), `tournaments.autoJoin()`, `matchups.create()`, `matchups.accept()`, `matchups.cancel()`,
 `rewards.claim()`, and `achievements.claim()`.
 
 - **One at a time, of any kind.** While one is pending, another rejects with `IN_PROGRESS`.
@@ -203,18 +204,22 @@ Check with `isLucraError(error)`.
   it and are safe to repeat. One caveat: `rewards.list()` marks unviewed rewards as viewed, so a
   repeat with `viewed: false` may not return them again. `achievements.markViewed()` changes
   state but is not a write: it is safe to repeat and never sets it. The same goes for
-  `auth.updateUser()` and `auth.submitDemographics()`, which also work while a screen shows.
-  The SDK does not send them again after a restart. On `CONNECTION_RESET`,
+  `auth.updateUser()`, `auth.submitDemographics()`, and `tournaments.markRoundViewed()`, which
+  also work while a screen shows. Unlike reads, the SDK does not send these three again after a
+  restart. On `CONNECTION_RESET`,
   `await lucra.whenConnected()`, then wait for `"loggedIn"` from `lucra.auth.subscribe()`: until
-  Lucra is back, the status still shows the old `"loggedIn"`. Then call them again with the
-  details of whoever is logged in. `auth.getIdentityToken()` is not a write either: it never
+  Lucra is back, the status still shows the old `"loggedIn"`. Then call `auth.updateUser()` or
+  `auth.submitDemographics()` again with the details of whoever is logged in. Never repeat a
+  `tournaments.markRoundViewed()` from before the restart: it would clear the result of whoever
+  is logged in now. Read the tournament again, and mark only an attempt whose result that user
+  was shown. `auth.getIdentityToken()` is not a write either: it never
   sets the flag and works while a screen shows. It is not sent again after a restart: see
   **Proving the user to the app's server**.
 - **A read waiting when Lucra restarts is sent again once by the SDK**, within the same 15
   seconds. Do not repeat it yourself. So `CONNECTION_RESET` mostly means a write: read back
   before you try again. A read gets it only when a second restart interrupts it.
-  `auth.updateUser()`, `auth.submitDemographics()`, and `auth.getIdentityToken()` are the
-  exceptions above.
+  `auth.updateUser()`, `auth.submitDemographics()`, `tournaments.markRoundViewed()`, and
+  `auth.getIdentityToken()` are the exceptions above.
 
 Every code: [Errors](../../3.0_headless_client.md#errors).
 
@@ -305,7 +310,8 @@ and `lucra.auth`, and have a human run login and Add Funds.
   minigame session, and Lucra shows the game in its own frame. `mode` is `"practice"`, `"1v1"`,
   `"free_for_all"`, or `"tournament"`. Before it sends anything, the SDK checks the shape and
   types: `gameId`, `mode`, an `amount` that is a number of 0 or more, a non empty `matchupId`
-  that is present for tournament mode and absent for the others, `signal`, and `presentation`,
+  that is present for tournament mode and absent for the others, a `joinCode` (a private
+  tournament's code) that is a string, only for tournament mode, `signal`, and `presentation`,
   which is never sent to Lucra. A failed check rejects with `INVALID_ARGUMENT`. Lucra checks the
   rest, such as whether the amount is one of the game's wager amounts, and refuses with one of
   the codes below, for example `INVALID_AT_STAKE`. Nothing shows until the game has started.
@@ -318,7 +324,9 @@ and `lucra.auth`, and have a human run login and Add Funds.
 - `"practice"` has no stake. `"1v1"` and `"free_for_all"` need an `amount` above 0 that is one
   of the game's wager amounts. Tournament ignores `amount`.
 - A refusal can carry `INSUFFICIENT_FUNDS`, `UNVERIFIED`, `DEMOGRAPHIC_INFORMATION_MISSING`,
-  `LOCATION_NEEDED`, `INVALID_AT_STAKE`, `INVALID_PLAY_STYLE`, or `NOT_ALLOWED`.
+  `LOCATION_NEEDED`, `INVALID_AT_STAKE`, `INVALID_PLAY_STYLE`, `NOT_ALLOWED`,
+  `ATTEMPT_NOT_FINISHED`, or `NO_ATTEMPTS_REMAINING`. The last two refuse a join of a
+  tournament the user already played: see [Tournament replays](../../3.0_headless_client.md#tournament-replays).
 - It resolves `{ status: "completed", sessionId, matchupId }` when the game closes itself. That
   does not mean the user won: for a paid game, read `lucra.matchups.get(matchupId)`. Any other
   close resolves `"dismissed"` with `reason`, `"restarted"` when Lucra restarted while it
@@ -355,8 +363,8 @@ and `lucra.auth`, and have a human run login and Add Funds.
 - **Live updates:** `lucra.matchups.watch(matchupId, { onUpdate, onError })` returns `{ stop }`.
   It watches one matchup at a time: a watch on another matchup replaces it, and the old one gets
   `onError` with `CANCELLED`. Never call `watch()` once per card in a list: only the last one
-  stays live. The user's own `accept` and `cancel` arrive as updates too, so no refetch is needed
-  while the watch is live.
+  stays live. The user's own `accept` and `cancel` arrive as updates while the watch is live, but
+  no API says whether it still is: read the matchup again after either one settles.
 - Matchup data names other users, and `lucra.auth` holds the user's own personal details. Do not
   log either or send it to analytics.
 
@@ -404,7 +412,8 @@ their calls are `LucraClient` calls.
 | `CONNECTION_RESET` | Lucra restarted while the call waited. A read gets it only after a second restart | Read back after a write |
 | `UNSUPPORTED_ENVIRONMENT` | Created with no browser, for example during server rendering | Create it in browser code |
 | `onError` called with `CANCELLED` | A watch on another matchup replaced this one | Watch one matchup at a time |
-| The user is stuck on a Lucra screen | That screen has no exit control, and it covers or dims your page | Close it from your app with `lucra.present.dismiss()` or the call's `signal`, for example when the user navigates away |
+| The user is stuck on a Lucra screen | That screen has no exit control, and it covers or dims your page | Close it from your app with `lucra.present.dismiss()` or the call's `signal`, for example when navigation starts |
+| The login window is stuck on a blank `/authorize/resume` page | The hidden frame was removed or reloaded while the window was open: `lucra.destroy()` from a focus, visibility, or polling handler, or a `login()` with a different `phoneNumber` | Create the client once and keep it. Call `destroy()` only when your user changes, and keep `phoneNumber` the same. See [Keep the Lucra frame while the user logs in](../../3.0_headless_client.md#keep-the-lucra-frame-while-the-user-logs-in) |
 | `lucra.on(...)` never fires after your call | Events report what the user did inside a Lucra screen, never your own calls | Use the resolved promise |
 | `lucra-web-sdk/headless` cannot be resolved | The installed tag or commit predates the headless client, or the bundler does not read the `exports` field (webpack 4, for example) | Pin a tag or commit that includes it. For the bundler, alias `lucra-web-sdk/headless` to `lucra-web-sdk/dist/headless/index.js` |
 | Old behavior after installing a new preview build | The dev server still serves its cached copy of the old build | Restart the dev server with its dependency cache cleared (for Vite, `--force`, or delete `node_modules/.vite`) |

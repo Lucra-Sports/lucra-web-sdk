@@ -58,6 +58,7 @@ export declare class LucraClientBase extends EventTarget {
     private env;
     protected urlOrigin: string;
     private url;
+    private _loginPageUrl;
     private messages;
     private locationId;
     private autoJoin;
@@ -67,6 +68,7 @@ export declare class LucraClientBase extends EventTarget {
     private _tournamentsRequest;
     private _tournamentRequest;
     private _tournamentLeaderboardRequest;
+    private _markTournamentRoundViewedRequest;
     private _matchupRequest;
     private _matchupDetailsRequest;
     private _subscribeMatchupDetailsRequest;
@@ -171,7 +173,10 @@ export declare class LucraClientBase extends EventTarget {
             limit?: number;
             offset?: number;
         }) => Promise<LucraTournamentLeaderboardResponse>;
-        joinTournament: (tournamentId: string) => Promise<LucraJoinTournamentResponse>;
+        joinTournament: (tournamentId: string, options?: {
+            joinCode?: string;
+        }) => Promise<LucraJoinTournamentResponse>;
+        markTournamentRoundViewed: (tournamentId: string, attempt: number) => Promise<void>;
         autoJoinTournaments: () => Promise<LucraAutoJoinedTournamentsBody>;
         matchup: (matchupId: string) => Promise<LucraMatchup>;
         matchupDetails: (matchupId: string) => Promise<LucraMatchupDetails>;

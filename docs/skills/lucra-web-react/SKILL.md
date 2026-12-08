@@ -87,8 +87,9 @@ export function App({ children }: { children: ReactNode }) {
     so there is one copy. See
     [Keeping the details in your data library](../../3.1_headless_react.md#keeping-the-details-in-your-data-library).
   - **Key the cache by the `matchupId` you passed.** `details.matchup.id` can differ.
-  - **No refetch after `lucra.matchups.accept()` or `cancel()` while the watch is live.** They
-    arrive as updates.
+  - **Refetch after `lucra.matchups.accept()` or `cancel()` settles**, by the `matchupId` you
+    passed, whether it succeeded or failed. They arrive as updates while the watch is live, but no
+    API says whether it still is.
   - Unmounting stops the watch without calling `onError`. A new `matchupId` starts over with
     `details: null`. New `onUpdate` or `onError` functions on each render do not start it again.
 
@@ -117,6 +118,7 @@ export function App({ children }: { children: ReactNode }) {
 | `useLucra must be used inside <LucraProvider>.` thrown | A hook ran outside `<LucraProvider>`. Every hook throws this message, not only `useLucra` | Wrap the app in `<LucraProvider client={lucra}>`, above every component that uses a hook |
 | `ERESOLVE` peer dependency conflict on install | npm, with React 18 or older installed. `react` is a peer dependency, 19 or later | Upgrade React to 19 or later |
 | `error` or `onError` with `CANCELLED` | A watch on another matchup replaced this one, for example one `useMatchupWatch` per list card | Watch one matchup at a time across the app |
+| The login window is stuck on a blank `/authorize/resume` page | The hidden frame was removed or reloaded while the window was open: `lucra.destroy()` from a focus, visibility, or effect cleanup handler, or a new `phoneNumber` on `useLucraScreen("login")` | Create the client once at module scope and keep it. Keep `phoneNumber` the same while the user logs in. See [Keep the Lucra frame while the user logs in](../../3.0_headless_client.md#keep-the-lucra-frame-while-the-user-logs-in) |
 | The page does not update from the watch | `onUpdate` writes under a key the page does not read, for example one built from `details.matchup.id` | Write under the `matchupId` you passed, the key the page's query uses |
 | `lucra-web-sdk/react` cannot be resolved, or does not export `createLucraClient` | The installed tag predates v1.24.0, or the bundler does not read the `exports` field (webpack 4, for example) | Pin v1.24.0 or later. For the bundler, alias `lucra-web-sdk/react` to `lucra-web-sdk/dist/react/index.js` |
 

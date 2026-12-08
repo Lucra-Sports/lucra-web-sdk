@@ -11,7 +11,7 @@ import { createNullFrame } from "../headless/frame.ts";
 import * as headless from "../headless/index.ts";
 import type { LucraScreen } from "../headless/present.ts";
 import { createFakeFrame, type FakeFrame } from "../headless/testing.ts";
-import type { LucraPresentResult } from "../headless/types.ts";
+import type { LucraPresentation, LucraPresentResult } from "../headless/types.ts";
 import * as react from "./index.ts";
 import {
   LucraProvider,
@@ -275,6 +275,59 @@ describe("useLucraScreen", () => {
       await tick();
     });
     expect(onClose).toHaveBeenCalledWith({ status: "completed", user: USER });
+  });
+
+  it("shows login again on Lucra's login page without a reload, for a new presentation or a remount", async () => {
+    const { frame, client, wrapper } = setup();
+    await connectLoggedOut(frame);
+    const onClose = mock((_result: unknown) => {});
+    const render = (presentation: LucraPresentation) =>
+      renderHook(
+        (props: { presentation: LucraPresentation }) => useLucraScreen("login", { ...props, onClose }),
+        { wrapper, initialProps: { presentation } }
+      );
+    const { rerender, unmount } = render("sheet");
+    await settle();
+    expect(frame.urls.length).toBe(2);
+    await act(() => connectLoggedOut(frame));
+    expect(frame.presentations).toEqual(["sheet"]);
+    rerender({ presentation: "modal" });
+    await settle();
+    expect(frame.presentations).toEqual(["sheet", "modal"]);
+    unmount();
+    await settle();
+    expect(frame.overlayOpen).toBe(false);
+    render("modal");
+    await settle();
+    expect(frame.urls.length).toBe(2);
+    expect(client.present.getState().screen).toBe("login");
+    await act(async () => {
+      frame.deliver("loginSuccess", USER);
+      await tick();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith({ status: "completed", user: USER });
+  });
+
+  it("unmounting login leaves it on show for withRemediation waiting on it", async () => {
+    const { frame, client, wrapper } = setup();
+    await connectLoggedOut(frame);
+    const { unmount } = renderHook(() => useLucraScreen("login"), { wrapper });
+    await settle();
+    await act(() => connectLoggedOut(frame));
+    const listed = client.withRemediation(() => client.achievements.list());
+    await settle();
+    expect(frame.urls.length).toBe(2);
+    unmount();
+    await settle();
+    expect(client.present.getState().screen).toBe("login");
+    expect(frame.overlayOpen).toBe(true);
+    await act(async () => {
+      frame.deliver("loginSuccess", USER);
+      await tick();
+    });
+    frame.answer("achievementsRequest", "achievementsResponse", { achievements: [{ id: "a1" }] });
+    expect(await listed).toEqual([{ id: "a1" }]);
   });
 });
 

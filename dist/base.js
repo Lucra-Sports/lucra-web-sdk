@@ -4,7 +4,7 @@ import { SDK_VERSION } from "./version.js";
 import { addDefinedSearchParams, validatePhoneNumber, validateMetadata, } from "./utils.js";
 import { cancelReason, createApiRequest } from "./api-request.js";
 import { createDialog } from "./dialog.js";
-import { createPopup, walletOrigin } from "./popup.js";
+import { createPopup, walletOriginFor, WALLET_RESULTS_PARAMS, } from "./popup.js";
 import { LucraUserNotLoggedIn, LucraClientNotOpen, LucraApiError } from "./errors.js";
 // Reason the in-flight isLoggedIn request is rejected with when a newer one
 // supersedes it (e.g. `loginSuccess` rebuilds `ready`). This is an internal
@@ -32,6 +32,10 @@ export class LucraClientBase extends EventTarget {
     env = "production";
     urlOrigin = "";
     url = "";
+    // The login URL the SDK last put in the frame, or null once the frame has moved on.
+    // A repeated login() for the same URL leaves the frame alone, because a reload strands an
+    // open Auth0 login popup on a blank page and the login is lost.
+    _loginPageUrl = null;
     messages = [];
     locationId = "";
     autoJoin = true;
@@ -43,6 +47,7 @@ export class LucraClientBase extends EventTarget {
     _tournamentsRequest = this._request(MessageTypeToLucraClient.tournamentsRequest, LucraClientMessageType.tournamentsResponse, "tournaments");
     _tournamentRequest = this._request(MessageTypeToLucraClient.tournamentRequest, LucraClientMessageType.tournamentResponse, "tournament");
     _tournamentLeaderboardRequest = this._request(MessageTypeToLucraClient.tournamentLeaderboardRequest, LucraClientMessageType.tournamentLeaderboardResponse, "tournamentLeaderboard");
+    _markTournamentRoundViewedRequest = this._request(MessageTypeToLucraClient.markTournamentRoundViewedRequest, LucraClientMessageType.markTournamentRoundViewedResponse, "markTournamentRoundViewed");
     _matchupRequest = this._request(MessageTypeToLucraClient.matchupRequest, LucraClientMessageType.matchupResponse, "matchup");
     _matchupDetailsRequest = this._request(MessageTypeToLucraClient.matchupDetailsRequest, LucraClientMessageType.matchupDetailsResponse, "matchupDetails");
     _subscribeMatchupDetailsRequest = this._request(MessageTypeToLucraClient.subscribeMatchupDetailsRequest, LucraClientMessageType.subscribeMatchupDetailsResponse, "subscribeToMatchupDetails", { singleFlight: true });
@@ -486,11 +491,12 @@ export class LucraClientBase extends EventTarget {
     // iframe was ever opened.
     _presentPopup(path) {
         this.setUpEventListener();
-        const url = this._buildIframeUrl({ path });
-        // Tells the Lucra app that this SDK reads the wallet page's results.
-        url.searchParams.set("walletResults", "1");
+        const url = this._buildIframeUrl({
+            path,
+            params: new URLSearchParams(WALLET_RESULTS_PARAMS),
+        });
         this._activePopup?.close();
-        const popup = createPopup(url.toString(), walletOrigin(this.env));
+        const popup = createPopup(url.toString(), walletOriginFor(this.env));
         popup.onClose(() => {
             if (this._activePopup === popup)
                 this._activePopup = null;
@@ -557,14 +563,21 @@ export class LucraClientBase extends EventTarget {
                 // always has, so sending it is safe against any deployed build.
                 if (options?.loginOnly)
                     params.set("loginOnly", "true");
-                // When the user is not logged in the in-app navigate listener isn't subscribed yet,
-                // so a navigate message would be dropped; reload src to reliably reach the login screen.
+                // Reload src rather than navigate: Lucra reads the phone number hint only from its URL
+                // at load, and older Lucra builds drop a navigate while signed out.
+                const loginUrl = this._buildIframeUrl({ path: "", params }).toString();
                 if (this.iframe) {
-                    this.url = this._buildIframeUrl({ path: "", params }).toString();
-                    this.iframe.src = this.url;
+                    if (this._loginPageUrl !== loginUrl) {
+                        this.url = loginUrl;
+                        this.iframe.src = loginUrl;
+                        this._loginPageUrl = loginUrl;
+                    }
                     return this.show();
                 }
-                return this._open({ element, path: "", params });
+                this._open({ element, path: "", params });
+                if (this.iframe)
+                    this._loginPageUrl = loginUrl;
+                return this;
             },
             minigamesTrigger: (input) => this._minigamesTrigger(element, input),
             kyc: () => {
@@ -589,6 +602,7 @@ export class LucraClientBase extends EventTarget {
         this._host = null;
         this.iframe?.remove();
         this.iframe = undefined;
+        this._loginPageUrl = null;
         this._user = null;
         this._isInitialized = false;
         this._resetMatchupDetailsSubscription();
@@ -702,6 +716,7 @@ export class LucraClientBase extends EventTarget {
     // rejection is cached on `_readyPromise`. Once the user logs in, rebuild the
     // promise so it re-runs `_assertLoggedIn` against the now-authenticated session.
     _handleLoginSuccess() {
+        this._loginPageUrl = null;
         // Someone is signed in, so a sign-out still waiting to be reported finished is moot.
         // Fail its gate rather than release it: releasing would let the promise waiting behind
         // it run a login check of its own, which single-flight would make cancel the one the
@@ -721,6 +736,7 @@ export class LucraClientBase extends EventTarget {
     // sign-out the user started inside Lucra's own UI never went through `logout()` and has
     // no gate, so rebuild here instead.
     _handleLogoutComplete() {
+        this._loginPageUrl = null;
         this._user = null;
         if (this._logoutGate) {
             this._closeLogoutGate();
@@ -774,9 +790,16 @@ export class LucraClientBase extends EventTarget {
                 offset: pagination?.offset,
             });
         },
-        joinTournament: async (tournamentId) => {
+        joinTournament: async (tournamentId, options) => {
             this._assertOpen("call api.joinTournament");
-            return this._joinTournamentRequest.send({ matchupId: tournamentId });
+            const body = { matchupId: tournamentId };
+            if (options?.joinCode !== undefined)
+                body.joinCode = options.joinCode;
+            return this._joinTournamentRequest.send(body);
+        },
+        markTournamentRoundViewed: async (tournamentId, attempt) => {
+            this._assertOpen("call api.markTournamentRoundViewed");
+            await this._markTournamentRoundViewedRequest.send({ matchupId: tournamentId, attempt });
         },
         autoJoinTournaments: async () => {
             this._assertOpen("call api.autoJoinTournaments");
@@ -866,6 +889,7 @@ export class LucraClientBase extends EventTarget {
         },
         navigate: (data) => {
             this._assertOpen("call sendMessage.navigate");
+            this._loginPageUrl = null;
             this._sendMessage({
                 type: MessageTypeToLucraClient.navigate,
                 body: data,

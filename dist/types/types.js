@@ -48,6 +48,7 @@ export var LucraClientMessageType;
     LucraClientMessageType["claimTournamentRewardResponse"] = "claimTournamentRewardResponse";
     LucraClientMessageType["claimAchievementResponse"] = "claimAchievementResponse";
     LucraClientMessageType["markAchievementViewedResponse"] = "markAchievementViewedResponse";
+    LucraClientMessageType["markTournamentRoundViewedResponse"] = "markTournamentRoundViewedResponse";
     LucraClientMessageType["updateUserResponse"] = "updateUserResponse";
     LucraClientMessageType["submitDemographicsResponse"] = "submitDemographicsResponse";
     LucraClientMessageType["identityTokenResponse"] = "identityTokenResponse";
@@ -85,6 +86,7 @@ export var MessageTypeToLucraClient;
     MessageTypeToLucraClient["claimTournamentRewardRequest"] = "claimTournamentRewardRequest";
     MessageTypeToLucraClient["claimAchievementRequest"] = "claimAchievementRequest";
     MessageTypeToLucraClient["markAchievementViewedRequest"] = "markAchievementViewedRequest";
+    MessageTypeToLucraClient["markTournamentRoundViewedRequest"] = "markTournamentRoundViewedRequest";
     MessageTypeToLucraClient["updateUserRequest"] = "updateUserRequest";
     MessageTypeToLucraClient["submitDemographicsRequest"] = "submitDemographicsRequest";
     MessageTypeToLucraClient["identityTokenRequest"] = "identityTokenRequest";
@@ -149,6 +151,11 @@ export var LucraApiErrorCode;
     LucraApiErrorCode["invalidAtStake"] = "INVALID_AT_STAKE";
     LucraApiErrorCode["invalidRewardType"] = "INVALID_REWARD_TYPE";
     LucraApiErrorCode["invalidPlayStyle"] = "INVALID_PLAY_STYLE";
+    // A join of a tournament the user already played, refused: the previous attempt
+    // is not finished yet (clears once it finishes), or every attempt is used. Do
+    // not retry as is.
+    LucraApiErrorCode["attemptNotFinished"] = "ATTEMPT_NOT_FINISHED";
+    LucraApiErrorCode["noAttemptsRemaining"] = "NO_ATTEMPTS_REMAINING";
     // Catch-all for a failure with no more specific code: an API or network
     // error, or a rejection the web-app cannot classify. `message` carries the
     // detail returned by the API when there is one.

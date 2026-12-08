@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, mock } from "bun:test";
-import { trackPopup, walletOrigin } from "./popup.ts";
+import { trackPopup, walletOriginFor } from "./popup.ts";
 
 const WALLET = "https://wallet.sandbox.lucrasports.com";
 const SUCCESS = { type: "lucra-wallet", event: "transaction", action: "DEPOSIT", status: "success" };
@@ -40,8 +40,15 @@ function fakeWindow() {
   return win;
 }
 
+let restore: (() => void) | undefined;
+afterEach(() => {
+  restore?.();
+  restore = undefined;
+});
+
 function setup() {
   const page = installPage();
+  restore = page.restore;
   const win = fakeWindow();
   // A long poll, so only a message or close() ends the popup in these tests.
   const popup = trackPopup(win as unknown as Window, WALLET, 60_000);
@@ -50,27 +57,20 @@ function setup() {
   return { page, win, popup, onClose };
 }
 
-describe("walletOrigin", () => {
+describe("walletOriginFor", () => {
   it("names the wallet host of each environment", () => {
-    expect(walletOrigin("production")).toBe("https://wallet.lucrasports.com");
-    expect(walletOrigin("sandbox")).toBe("https://wallet.sandbox.lucrasports.com");
-    expect(walletOrigin("staging")).toBe("https://wallet.staging.lucrasports.com");
-    expect(walletOrigin("dev1")).toBe("https://wallet.dev1.lucrasports.com");
-    expect(walletOrigin("dev2")).toBe("https://wallet.dev2.lucrasports.com");
-    expect(walletOrigin("local")).toBe("http://localhost:3005");
+    expect(walletOriginFor("production")).toBe("https://wallet.lucrasports.com");
+    expect(walletOriginFor("sandbox")).toBe("https://wallet.sandbox.lucrasports.com");
+    expect(walletOriginFor("staging")).toBe("https://wallet.staging.lucrasports.com");
+    expect(walletOriginFor("dev1")).toBe("https://wallet.dev1.lucrasports.com");
+    expect(walletOriginFor("dev2")).toBe("https://wallet.dev2.lucrasports.com");
+    expect(walletOriginFor("local")).toBe("http://localhost:3005");
   });
 });
 
 describe("trackPopup: results from the wallet", () => {
-  let restore: (() => void) | undefined;
-  afterEach(() => {
-    restore?.();
-    restore = undefined;
-  });
-
   it("resolves a successful deposit and closes the window", () => {
     const { page, win, onClose } = setup();
-    restore = page.restore;
 
     page.send(win, WALLET, SUCCESS);
 
@@ -83,7 +83,6 @@ describe("trackPopup: results from the wallet", () => {
 
   it("resolves a pending deposit as a success", () => {
     const { page, win, onClose } = setup();
-    restore = page.restore;
 
     page.send(win, WALLET, { ...SUCCESS, status: "pending" });
 
@@ -96,7 +95,6 @@ describe("trackPopup: results from the wallet", () => {
 
   it("leaves the window open on a failed or canceled deposit", () => {
     const { page, win, onClose } = setup();
-    restore = page.restore;
 
     page.send(win, WALLET, { ...SUCCESS, status: "failed" });
     page.send(win, WALLET, { ...SUCCESS, status: "canceled" });
@@ -105,21 +103,17 @@ describe("trackPopup: results from the wallet", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("closes with no result on exit and on transactionHistory", () => {
-    for (const event of ["exit", "transactionHistory"]) {
-      const { page, win, onClose } = setup();
+  it.each(["exit", "transactionHistory"])("closes with no result on %s", (event) => {
+    const { page, win, onClose } = setup();
 
-      page.send(win, WALLET, { type: "lucra-wallet", event });
+    page.send(win, WALLET, { type: "lucra-wallet", event });
 
-      expect(win.close).toHaveBeenCalledTimes(1);
-      expect(onClose).toHaveBeenCalledWith(undefined);
-      page.restore();
-    }
+    expect(win.close).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith(undefined);
   });
 
   it("ignores a message from another window", () => {
     const { page, win, onClose } = setup();
-    restore = page.restore;
 
     page.send(fakeWindow(), WALLET, SUCCESS);
     page.send(null, WALLET, SUCCESS);
@@ -130,7 +124,6 @@ describe("trackPopup: results from the wallet", () => {
 
   it("ignores a message from another origin, such as a payment provider page in the same window", () => {
     const { page, win, onClose } = setup();
-    restore = page.restore;
 
     page.send(win, "https://provider.example.com", SUCCESS);
     page.send(win, "https://wallet.lucrasports.com", SUCCESS);
@@ -142,7 +135,6 @@ describe("trackPopup: results from the wallet", () => {
 
   it("ignores other shapes", () => {
     const { page, win, onClose } = setup();
-    restore = page.restore;
 
     page.send(win, WALLET, null);
     page.send(win, WALLET, "lucra-wallet");
@@ -159,7 +151,6 @@ describe("trackPopup: results from the wallet", () => {
 
   it("stops listening when the popup closes", () => {
     const { page, win, popup, onClose } = setup();
-    restore = page.restore;
     expect(page.listeners.size).toBe(1);
 
     popup.close();

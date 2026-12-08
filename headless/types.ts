@@ -143,6 +143,8 @@ export type LucraMinigameInput = {
   // Tournament mode joins the tournament and takes its buy in, so do not also
   // call lucra.tournaments.join() for that play.
   matchupId?: string;
+  // Only for mode "tournament": the code a private tournament asks for.
+  joinCode?: string;
   signal?: AbortSignal;
   // As in LucraPresentOptions. Like the signal, it is not part of the game's request.
   presentation?: LucraPresentation;

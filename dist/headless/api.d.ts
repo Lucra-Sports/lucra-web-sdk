@@ -20,8 +20,11 @@ export type Api = {
             limit?: number;
             offset?: number;
         }): Promise<LucraTournamentDetail | null>;
-        join(tournamentId: string): Promise<LucraJoinTournamentResponse>;
+        join(tournamentId: string, options?: {
+            joinCode?: string;
+        }): Promise<LucraJoinTournamentResponse>;
         autoJoin(): Promise<LucraAutoJoinedTournamentsBody>;
+        markRoundViewed(tournamentId: string, attempt: number): Promise<void>;
     };
     matchups: {
         get(matchupId: string): Promise<LucraMatchup>;
