@@ -462,7 +462,8 @@ export function createPresent(options: {
       let handle: Popup;
       try {
         handle = frame.openPopup(
-          buildUrl(urls, "app/add-funds"),
+          // Tells the Lucra app that this SDK reads the wallet page's results.
+          buildUrl(urls, "app/add-funds", { walletResults: "1" }),
           walletOrigin(urls.config.env)
         );
       } catch (cause) {

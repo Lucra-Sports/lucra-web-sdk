@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [v1.31.0]
+## [v1.32.0]
 
 ### Changed
 

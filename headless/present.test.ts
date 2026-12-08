@@ -455,6 +455,7 @@ describe("createPresent: addFunds", () => {
     expect(url.pathname).toBe("/app/add-funds");
     expect(url.searchParams.get("apiKey")).toBe("key-1");
     expect(url.searchParams.get("parentUrl")).toBe("https://host.example");
+    expect(url.searchParams.get("walletResults")).toBe("1");
     frame.deliver("LucraPopupMessage", { toastType: "success", message: "Funds deposit successful" });
     expect(await funded).toEqual({ status: "completed", message: "Funds deposit successful" });
     expect(frame.popups[0].closed).toBe(true);

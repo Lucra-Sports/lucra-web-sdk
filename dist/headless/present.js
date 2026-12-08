@@ -331,7 +331,9 @@ export function createPresent(options) {
                 return Promise.resolve({ status: "alreadyOpen" });
             let handle;
             try {
-                handle = frame.openPopup(buildUrl(urls, "app/add-funds"), walletOrigin(urls.config.env));
+                handle = frame.openPopup(
+                // Tells the Lucra app that this SDK reads the wallet page's results.
+                buildUrl(urls, "app/add-funds", { walletResults: "1" }), walletOrigin(urls.config.env));
             }
             catch (cause) {
                 return Promise.reject(new LucraError(LucraErrorCode.POPUP_BLOCKED, undefined, { cause }));

@@ -1781,6 +1781,7 @@ describe("LucraClient.popup().deposit", () => {
     expect(url.pathname).toBe("/app/add-funds");
     expect(url.searchParams.get("apiKey")).toBe("test-api-key");
     expect(url.searchParams.get("parentUrl")).toBe("https://client.example.com");
+    expect(url.searchParams.get("walletResults")).toBe("1");
   });
 
   it("throws when the browser blocks the popup", () => {

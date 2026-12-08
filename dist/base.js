@@ -487,6 +487,8 @@ export class LucraClientBase extends EventTarget {
     _presentPopup(path) {
         this.setUpEventListener();
         const url = this._buildIframeUrl({ path });
+        // Tells the Lucra app that this SDK reads the wallet page's results.
+        url.searchParams.set("walletResults", "1");
         this._activePopup?.close();
         const popup = createPopup(url.toString(), walletOrigin(this.env));
         popup.onClose(() => {
