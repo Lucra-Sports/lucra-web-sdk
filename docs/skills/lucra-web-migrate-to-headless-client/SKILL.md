@@ -145,8 +145,8 @@ never match. Replace every one from the step 1 list with `isLucraError(error)` a
   UI, and give every guarded route an error component with a retry.
 - `lucra.auth.getState().user` (`useLucraAuth()` in React) can be `null` for a moment after
   `"loggedIn"`.
-- Load user data when the status turns `"loggedIn"`, from `lucra.auth.subscribe()`, not once at
-  startup. A startup read made while logged out rejects, and nothing runs it again after a login.
+- Load user data when the status turns `"loggedIn"`, and again when the user changes (below),
+  from `lucra.auth.subscribe()`, not once at startup. A startup read made while logged out rejects, and nothing runs it again after a login.
 - Drop the previous user's cached data on a logout or a user switch, or the next user sees it.
   In `lucra.auth.subscribe()`, skip `"loading"`, which a Lucra restart passes through. Clear on
   `"loggedOut"`, and when `user.id` differs from the last one, counting a missing `id` as a
@@ -246,6 +246,10 @@ never match. Replace every one from the step 1 list with `isLucraError(error)` a
     when `event.hrefChanged`: the event also fires on `router.invalidate()`. Elsewhere, dismiss
     where your code navigates, and in a `popstate` listener for Back. The dismissed fix makes
     `withRemediation()` reject, so the change does not run again. Its error handling still runs.
+    A change still waiting on Lucra has no fix on show yet, so that dismiss misses it, and its
+    fix can then show on the next route and run the change again. Note the route in the click,
+    and inside the call, throw before the Lucra call when the user has left it: the change does
+    not run again, though its fix can still show once. Ignore that error where you catch it.
 
 ### Add Funds
 
@@ -267,8 +271,9 @@ never match. Replace every one from the step 1 list with `isLucraError(error)` a
 
 ### Live matchups
 
-- Watch one matchup at a time, never one per list item. A watch on another matchup ends the
-  first with `CANCELLED`.
+- Watch one matchup at a time, never one per list item, with one listener. A watch on another
+  matchup ends the first with `CANCELLED`. A second listener on the same matchup gets the
+  watch's last update at once, which can be older than a refetch and overwrite it.
 - Key your cache by the id you passed, and refetch or invalidate it by that id:
   `details.matchup.id` can differ.
 - Refetch the matchup after `accept()` or `cancel()` settles, whether it succeeded or failed: no
