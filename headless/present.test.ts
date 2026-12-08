@@ -468,6 +468,15 @@ describe("createPresent: addFunds", () => {
     expect(await closed).toEqual({ status: "dismissed" });
   });
 
+  it("tracks the popup with the wallet origin of the client's environment", async () => {
+    const { frame, present } = setup();
+    await connectLoggedIn(frame);
+    const funded = present.addFunds();
+    expect(frame.popups[0].walletOrigin).toBe("https://wallet.sandbox.lucrasports.com");
+    frame.popups[0].userClose();
+    expect(await funded).toEqual({ status: "dismissed" });
+  });
+
   it("ignores a malformed popup message", async () => {
     const { frame, present } = setup();
     await connectLoggedIn(frame);

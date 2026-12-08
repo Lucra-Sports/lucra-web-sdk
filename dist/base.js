@@ -4,7 +4,7 @@ import { SDK_VERSION } from "./version.js";
 import { addDefinedSearchParams, validatePhoneNumber, validateMetadata, } from "./utils.js";
 import { cancelReason, createApiRequest } from "./api-request.js";
 import { createDialog } from "./dialog.js";
-import { createPopup } from "./popup.js";
+import { createPopup, walletOrigin } from "./popup.js";
 import { LucraUserNotLoggedIn, LucraClientNotOpen, LucraApiError } from "./errors.js";
 // Reason the in-flight isLoggedIn request is rejected with when a newer one
 // supersedes it (e.g. `loginSuccess` rebuilds `ready`). This is an internal
@@ -488,7 +488,7 @@ export class LucraClientBase extends EventTarget {
         this.setUpEventListener();
         const url = this._buildIframeUrl({ path });
         this._activePopup?.close();
-        const popup = createPopup(url.toString());
+        const popup = createPopup(url.toString(), walletOrigin(this.env));
         popup.onClose(() => {
             if (this._activePopup === popup)
                 this._activePopup = null;

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [v1.31.0]
+
+### Changed
+
+- `client.popup().deposit()` and, in **Preview**, `lucra.present.addFunds()` now also take the deposit result from Lucra's wallet page. Lucra can move the Add Funds window to that page so that Apple Pay shows in place, without a second window. A deposit that succeeds or is pending closes the window and reports `{ toastType: "success", message }` to `onClose`, which `addFunds()` resolves as `"completed"`. When the user leaves the wallet page, the window closes with no result, which `addFunds()` resolves as `"dismissed"`. A deposit that fails or is canceled there leaves the window open and reports nothing. The SDK takes these results only from the window it opened, and only from the wallet origin of the client's `env`. Your code does not change. A window that stays on the Lucra app works as before. See [Popups](1.3_lucraflows.md#popups) and [Add Funds](3.0_headless_client.md#add-funds).
+
 ## [v1.30.0]
 
 ### Added

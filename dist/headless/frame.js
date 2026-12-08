@@ -247,9 +247,9 @@ export function createDomFrame(origin, fallbackMs = CONTENT_HEIGHT_FALLBACK_MS) 
                 },
             };
         },
-        openPopup(url) {
+        openPopup(url, walletOrigin) {
             const win = openPopupWindow(url);
-            const popup = trackPopup(win);
+            const popup = trackPopup(win, walletOrigin);
             return {
                 ...popup,
                 focus() {

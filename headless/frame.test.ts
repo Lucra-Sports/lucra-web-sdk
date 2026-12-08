@@ -4,6 +4,7 @@ import { createDomFrame, createNullFrame, hasDom, pageOrigin } from "./frame.ts"
 
 const ORIGIN = "https://t.sandbox.lucrasports.com";
 const URL_1 = `${ORIGIN}/app/headless?apiKey=k`;
+const WALLET = "https://wallet.sandbox.lucrasports.com";
 
 // bun test has no DOM. These fakes implement only what frame.ts uses.
 type FakeElement = {
@@ -650,7 +651,7 @@ describe("createDomFrame: openPopup", () => {
     const win = fakeWindow();
     const open = mock((..._args: unknown[]) => win);
     Object.assign(page(), { open, screenX: 0, screenY: 0, innerWidth: 1430, innerHeight: 1800 });
-    const popup = createDomFrame(ORIGIN).openPopup(URL_1);
+    const popup = createDomFrame(ORIGIN).openPopup(URL_1, WALLET);
     expect(open).toHaveBeenCalledTimes(1);
     expect(open.mock.calls[0][0]).toBe(URL_1);
     expect(open.mock.calls[0][1]).toBe("lucrasports:deposit:popup");
@@ -667,7 +668,7 @@ describe("createDomFrame: openPopup", () => {
   it("closes the handle instead of focusing a window the user already closed", () => {
     const win = fakeWindow();
     Object.assign(page(), { open: () => win, screenX: 0, screenY: 0, innerWidth: 0, innerHeight: 0 });
-    const popup = createDomFrame(ORIGIN).openPopup(URL_1);
+    const popup = createDomFrame(ORIGIN).openPopup(URL_1, WALLET);
     const onClose = mock((_result?: unknown) => {});
     popup.onClose(onClose);
     // Closed by the user before the next poll.
@@ -678,9 +679,36 @@ describe("createDomFrame: openPopup", () => {
     expect(onClose).toHaveBeenCalledWith(undefined);
   });
 
+  it("takes the wallet's deposit result only from the window it opened, on the wallet origin", () => {
+    const win = fakeWindow();
+    Object.assign(page(), { open: () => win, screenX: 0, screenY: 0, innerWidth: 0, innerHeight: 0 });
+    const popup = createDomFrame(ORIGIN).openPopup(URL_1, WALLET);
+    const onClose = mock((_result?: unknown) => {});
+    popup.onClose(onClose);
+    const success = { type: "lucra-wallet", event: "transaction", action: "DEPOSIT", status: "success" };
+    fire(dom.windowListeners, "message", { source: fakeWindow(), origin: WALLET, data: success });
+    fire(dom.windowListeners, "message", { source: win, origin: "https://provider.example.com", data: success });
+    fire(dom.windowListeners, "message", { source: win, origin: WALLET, data: { type: "lucra-wallet" } });
+    expect(onClose).toHaveBeenCalledTimes(0);
+    fire(dom.windowListeners, "message", { source: win, origin: WALLET, data: success });
+    expect(win.close).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith({ toastType: "success", message: "Funds deposit successful" });
+  });
+
+  it("closes with no result when the wallet reports an exit", () => {
+    const win = fakeWindow();
+    Object.assign(page(), { open: () => win, screenX: 0, screenY: 0, innerWidth: 0, innerHeight: 0 });
+    const popup = createDomFrame(ORIGIN).openPopup(URL_1, WALLET);
+    const onClose = mock((_result?: unknown) => {});
+    popup.onClose(onClose);
+    fire(dom.windowListeners, "message", { source: win, origin: WALLET, data: { type: "lucra-wallet", event: "exit" } });
+    expect(win.close).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith(undefined);
+  });
+
   it("throws when the browser blocks it", () => {
     Object.assign(page(), { open: () => null, screenX: 0, screenY: 0, innerWidth: 0, innerHeight: 0 });
-    expect(() => createDomFrame(ORIGIN).openPopup(URL_1)).toThrow();
+    expect(() => createDomFrame(ORIGIN).openPopup(URL_1, WALLET)).toThrow();
   });
 });
 
@@ -705,6 +733,6 @@ describe("page helpers", () => {
     frame.openOverlay("sheet").setContentHeight(412);
     expect(frame.safeAreaInsetBottom()).toBe(0);
     frame.destroy();
-    expect(() => frame.openPopup(URL_1)).toThrow();
+    expect(() => frame.openPopup(URL_1, WALLET)).toThrow();
   });
 });
