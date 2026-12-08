@@ -87,8 +87,9 @@ export function App({ children }: { children: ReactNode }) {
     so there is one copy. See
     [Keeping the details in your data library](../../3.1_headless_react.md#keeping-the-details-in-your-data-library).
   - **Key the cache by the `matchupId` you passed.** `details.matchup.id` can differ.
-  - **No refetch after `lucra.matchups.accept()` or `cancel()` while the watch is live.** They
-    arrive as updates.
+  - **Refetch after `lucra.matchups.accept()` or `cancel()` settles**, by the `matchupId` you
+    passed, whether it succeeded or failed. They arrive as updates while the watch is live, but no
+    API says whether it still is.
   - Unmounting stops the watch without calling `onError`. A new `matchupId` starts over with
     `details: null`. New `onUpdate` or `onError` functions on each render do not start it again.
 
