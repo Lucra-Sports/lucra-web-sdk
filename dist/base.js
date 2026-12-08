@@ -347,7 +347,6 @@ export class LucraClientBase extends EventTarget {
         const url = new URL(deepLinkUrl || `${this.urlOrigin}/${path}?${params.toString()}`);
         url.searchParams.set("parentUrl", window.location.origin);
         this.url = url.toString();
-        this._loginPageUrl = null;
         try {
             this.sendMessage.navigate({
                 pathname: `${url.pathname}${url.search}`,
@@ -879,6 +878,7 @@ export class LucraClientBase extends EventTarget {
         },
         navigate: (data) => {
             this._assertOpen("call sendMessage.navigate");
+            this._loginPageUrl = null;
             this._sendMessage({
                 type: MessageTypeToLucraClient.navigate,
                 body: data,

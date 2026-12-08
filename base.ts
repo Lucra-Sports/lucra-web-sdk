@@ -614,7 +614,6 @@ export class LucraClientBase extends EventTarget {
     url.searchParams.set("parentUrl", window.location.origin);
 
     this.url = url.toString();
-    this._loginPageUrl = null;
 
     try {
       this.sendMessage.navigate({
@@ -1224,6 +1223,7 @@ export class LucraClientBase extends EventTarget {
     },
     navigate: (data: LucraNavigateRequest) => {
       this._assertOpen("call sendMessage.navigate");
+      this._loginPageUrl = null;
       this._sendMessage({
         type: MessageTypeToLucraClient.navigate,
         body: data,

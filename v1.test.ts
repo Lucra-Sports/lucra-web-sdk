@@ -2610,6 +2610,10 @@ describe("LucraClient login() reload", () => {
   it.each([
     ["redirect()", (c: LucraClient) => c.redirect().wallet()],
     ["logout()", (c: LucraClient) => c.logout()],
+    [
+      "sendMessage.navigate()",
+      (c: LucraClient) => c.sendMessage.navigate({ pathname: "/app/home" }),
+    ],
     ["loginSuccess", (c: LucraClient) => deliver(c, { type: "loginSuccess", data: {} })],
     ["logoutComplete", (c: LucraClient) => deliver(c, { type: "logoutComplete", data: {} })],
   ])("reloads after %s", async (_name, leave) => {
