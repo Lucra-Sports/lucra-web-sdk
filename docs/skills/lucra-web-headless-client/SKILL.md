@@ -208,8 +208,11 @@ Check with `isLucraError(error)`.
   also work while a screen shows. Unlike reads, the SDK does not send these three again after a
   restart. On `CONNECTION_RESET`,
   `await lucra.whenConnected()`, then wait for `"loggedIn"` from `lucra.auth.subscribe()`: until
-  Lucra is back, the status still shows the old `"loggedIn"`. Then call them again for whoever
-  is logged in. `auth.getIdentityToken()` is not a write either: it never
+  Lucra is back, the status still shows the old `"loggedIn"`. Then call `auth.updateUser()` or
+  `auth.submitDemographics()` again with the details of whoever is logged in. Never repeat a
+  `tournaments.markRoundViewed()` from before the restart: it would clear the result of whoever
+  is logged in now. Read the tournament again, and mark only an attempt whose result that user
+  was shown. `auth.getIdentityToken()` is not a write either: it never
   sets the flag and works while a screen shows. It is not sent again after a restart: see
   **Proving the user to the app's server**.
 - **A read waiting when Lucra restarts is sent again once by the SDK**, within the same 15
