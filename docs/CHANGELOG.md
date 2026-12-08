@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [v1.31.0]
+
+### Fixed
+
+- **Preview:** a second `lucra.present.login()` while a login screen waits or shows, with no `phoneNumber` or the same one, now joins that screen and settles with its result instead of reloading Lucra. The reload left a sign-in popup the user had open on a blank `/authorize/resume` page, and the login was lost. This covers `lucra.withRemediation()` calls that need login and `useLucraScreen("login")` running again. After the user leaves login, the next `login()` with no `phoneNumber` or the same one reopens the same page without a reload, so a sign-in in progress can still finish. A different `phoneNumber` still reloads Lucra. See [Keep the Lucra frame while the user logs in](3.0_headless_client.md#keep-the-lucra-frame-while-the-user-logs-in).
+- `open(element, phoneNumber).login()` on `LucraClient` no longer reloads the iframe when it is still on the login page from an earlier `login()` with the same phone number and options. The reload left a sign-in popup the user had open on a blank `/authorize/resume` page. Such a repeat no longer fires `initialized`, so do not wait for it. A different phone number still reloads. See [Keep the iframe while the user logs in](1.2_initialize_client.md#keep-the-iframe-while-the-user-logs-in).
+
 ## [v1.30.0]
 
 ### Added

@@ -2533,3 +2533,146 @@ describe("LucraClient.isLoggedIn", () => {
     await expect(client.isLoggedIn()).rejects.toEqual({ success: false });
   });
 });
+
+// A reload of the login page strands an Auth0 login popup the user opened from it, so a
+// repeated login() on the same login page must leave the frame alone.
+describe("LucraClient login() reload", () => {
+  let restore: (() => void) | undefined;
+  afterEach(() => {
+    restore?.();
+    restore = undefined;
+  });
+
+  const PHONE = "5551234567";
+
+  // A stub iframe that records every src assignment.
+  function recordingFrame() {
+    const srcs: string[] = [];
+    const frame = {
+      remove: mock(() => {}),
+      style: {} as Record<string, string>,
+      set src(value: string) {
+        srcs.push(value);
+      },
+    };
+    return { frame, srcs };
+  }
+
+  function loginClient() {
+    restore = installFakeWindow().restore;
+    const client = LucraClient.initialize(baseConfig);
+    const { frame, srcs } = recordingFrame();
+    (client as any).iframe = frame;
+    (client as any)._sendMessage = mock(() => {});
+    return { client, srcs };
+  }
+
+  const open = (client: LucraClient, phone: string = PHONE) =>
+    client.open({} as HTMLElement, phone);
+
+  const initialized = (client: LucraClient) =>
+    deliver(client, { type: "initialized", data: { success: true } });
+
+  it("does not reload on a repeated login() with the same phone, and still shows", () => {
+    const { client, srcs } = loginClient();
+    open(client).login();
+
+    const result = open(client).login();
+
+    expect(srcs).toHaveLength(1);
+    expect(srcs[0]).toContain("login=true");
+    expect(result).toBe(client);
+    expect((client as any).iframe.style.display).toBe("block");
+  });
+
+  it("does not reload on a repeated login() with the same loginOnly", () => {
+    const { client, srcs } = loginClient();
+    open(client).login({ loginOnly: true });
+
+    open(client).login({ loginOnly: true });
+
+    expect(srcs).toHaveLength(1);
+  });
+
+  it.each([
+    ["the phone number", "5559876543", undefined, "5559876543"],
+    ["loginOnly", PHONE, { loginOnly: true }, "loginOnly=true"],
+  ] as const)("reloads when %s changes", (_name, phone, options, expected) => {
+    const { client, srcs } = loginClient();
+    open(client).login();
+
+    open(client, phone).login(options);
+
+    expect(srcs).toHaveLength(2);
+    expect(srcs[1]).toContain(expected);
+  });
+
+  it.each([
+    ["redirect()", (c: LucraClient) => c.redirect().wallet()],
+    ["logout()", (c: LucraClient) => c.logout()],
+    [
+      "sendMessage.navigate()",
+      (c: LucraClient) => c.sendMessage.navigate({ pathname: "/app/home" }),
+    ],
+    ["loginSuccess", (c: LucraClient) => deliver(c, { type: "loginSuccess", data: {} })],
+    ["logoutComplete", (c: LucraClient) => deliver(c, { type: "logoutComplete", data: {} })],
+  ])("reloads after %s", async (_name, leave) => {
+    const { client, srcs } = loginClient();
+    open(client).login();
+    await leave(client);
+
+    open(client).login();
+
+    expect(srcs).toHaveLength(2);
+  });
+
+  it("keeps the login page through a stale initialized and the login page's own", async () => {
+    const { client, srcs } = loginClient();
+    open(client).home();
+    open(client).login();
+
+    // The startup page's late initialized, then the login page's own.
+    await initialized(client);
+    await initialized(client);
+    open(client).login();
+
+    expect(srcs).toHaveLength(1);
+  });
+
+  it("keeps the login page through an initialized from a minigame trigger frame", async () => {
+    const { client, srcs } = loginClient();
+    const triggerWindow = {} as Window;
+    (client as any).triggerFrames.set(triggerWindow, {});
+    open(client).login();
+
+    await (client as any)._eventListener({
+      origin: "https://test-tenant.sandbox.lucrasports.com",
+      source: triggerWindow,
+      data: { type: "initialized", data: { success: true } },
+    });
+    await initialized(client);
+    open(client).login();
+
+    expect(srcs).toHaveLength(1);
+  });
+
+  it("mounts a fresh frame after close(), and that frame counts as the login page", () => {
+    const { client } = loginClient();
+    open(client).login();
+    client.close();
+    const { frame, srcs } = recordingFrame();
+    (globalThis as any).document = { createElement: mock(() => frame) };
+    const element = { appendChild: mock(() => {}) } as any;
+
+    try {
+      client.open(element, PHONE).login();
+      client.open(element, PHONE).login();
+    } finally {
+      delete (globalThis as any).document;
+    }
+
+    expect(element.appendChild).toHaveBeenCalledTimes(1);
+    // Only the mount assigned src; the repeat did not reload.
+    expect(srcs).toHaveLength(1);
+  });
+});

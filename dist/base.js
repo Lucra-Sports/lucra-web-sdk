@@ -32,6 +32,10 @@ export class LucraClientBase extends EventTarget {
     env = "production";
     urlOrigin = "";
     url = "";
+    // The login URL the SDK last put in the frame, or null once the frame has moved on.
+    // A repeated login() for the same URL leaves the frame alone, because a reload strands an
+    // open Auth0 login popup on a blank page and the login is lost.
+    _loginPageUrl = null;
     messages = [];
     locationId = "";
     autoJoin = true;
@@ -555,14 +559,21 @@ export class LucraClientBase extends EventTarget {
                 // always has, so sending it is safe against any deployed build.
                 if (options?.loginOnly)
                     params.set("loginOnly", "true");
-                // When the user is not logged in the in-app navigate listener isn't subscribed yet,
-                // so a navigate message would be dropped; reload src to reliably reach the login screen.
+                // Reload src rather than navigate: Lucra reads the phone number hint only from its URL
+                // at load, and older Lucra builds drop a navigate while signed out.
+                const loginUrl = this._buildIframeUrl({ path: "", params }).toString();
                 if (this.iframe) {
-                    this.url = this._buildIframeUrl({ path: "", params }).toString();
-                    this.iframe.src = this.url;
+                    if (this._loginPageUrl !== loginUrl) {
+                        this.url = loginUrl;
+                        this.iframe.src = loginUrl;
+                        this._loginPageUrl = loginUrl;
+                    }
                     return this.show();
                 }
-                return this._open({ element, path: "", params });
+                this._open({ element, path: "", params });
+                if (this.iframe)
+                    this._loginPageUrl = loginUrl;
+                return this;
             },
             minigamesTrigger: (input) => this._minigamesTrigger(element, input),
             kyc: () => {
@@ -587,6 +598,7 @@ export class LucraClientBase extends EventTarget {
         this._host = null;
         this.iframe?.remove();
         this.iframe = undefined;
+        this._loginPageUrl = null;
         this._user = null;
         this._isInitialized = false;
         this._resetMatchupDetailsSubscription();
@@ -700,6 +712,7 @@ export class LucraClientBase extends EventTarget {
     // rejection is cached on `_readyPromise`. Once the user logs in, rebuild the
     // promise so it re-runs `_assertLoggedIn` against the now-authenticated session.
     _handleLoginSuccess() {
+        this._loginPageUrl = null;
         // Someone is signed in, so a sign-out still waiting to be reported finished is moot.
         // Fail its gate rather than release it: releasing would let the promise waiting behind
         // it run a login check of its own, which single-flight would make cancel the one the
@@ -719,6 +732,7 @@ export class LucraClientBase extends EventTarget {
     // sign-out the user started inside Lucra's own UI never went through `logout()` and has
     // no gate, so rebuild here instead.
     _handleLogoutComplete() {
+        this._loginPageUrl = null;
         this._user = null;
         if (this._logoutGate) {
             this._closeLogoutGate();
@@ -864,6 +878,7 @@ export class LucraClientBase extends EventTarget {
         },
         navigate: (data) => {
             this._assertOpen("call sendMessage.navigate");
+            this._loginPageUrl = null;
             this._sendMessage({
                 type: MessageTypeToLucraClient.navigate,
                 body: data,

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
 import { createApi, type Activity } from "./api.ts";
 import { createAuth } from "./auth.ts";
-import { LucraError } from "./errors.ts";
+import { LucraError, LucraErrorCode } from "./errors.ts";
 import { PRESENTATION_HINT } from "./frame.ts";
 import { createPresent, type LucraScreen } from "./present.ts";
 import { DEFAULT_TIMEOUTS, createSession, type Timeouts } from "./session.ts";
@@ -49,6 +49,15 @@ const caught = (promise: Promise<unknown>): Promise<LucraError> =>
     },
     (error) => error as LucraError
   );
+// Records how a promise settled, so a test can check it is still pending.
+const track = (promise: Promise<unknown>) => {
+  const seen: { settled: boolean; value?: unknown; error?: LucraError } = { settled: false };
+  promise.then(
+    (value) => Object.assign(seen, { settled: true, value }),
+    (error) => Object.assign(seen, { settled: true, error })
+  );
+  return seen;
+};
 
 async function connectLoggedOut(frame: FakeFrame) {
   frame.deliver("initialized", { success: true });
@@ -312,8 +321,8 @@ describe("createPresent: login", () => {
     expect(frame.overlayOpen).toBe(false);
     const second = present.login();
     await tick();
-    expect(frame.urls.length).toBe(3);
-    await connectLoggedOut(frame);
+    // Lucra is still on its login page, so it opens there without a reload.
+    expect(frame.urls.length).toBe(2);
     expect(frame.overlayOpen).toBe(true);
     frame.deliver("loginSuccess", USER);
     expect((await second).status).toBe("completed");
@@ -441,6 +450,392 @@ describe("createPresent: login", () => {
       tournaments: [{ matchupId: "t1" }],
     });
     expect(await list).toEqual([{ matchupId: "t1" }]);
+  });
+});
+
+describe("createPresent: a login while another login is current", () => {
+  it("joins one waiting to show: Lucra reloads once, and both settle with its result", async () => {
+    const { frame, activity, present } = setup();
+    await connectLoggedOut(frame);
+    const first = track(present.login());
+    const second = track(present.login());
+    await tick();
+    expect(frame.urls.length).toBe(2);
+    await connectLoggedOut(frame);
+    expect(frame.overlaysOpened).toBe(1);
+    expect(present.getState().screen).toBe("login");
+    expect(first.settled).toBe(false);
+    expect(second.settled).toBe(false);
+    frame.deliver("loginSuccess", USER);
+    await tick();
+    expect(first.value).toEqual({ status: "completed", user: USER });
+    expect(second.value).toEqual({ status: "completed", user: USER });
+    expect(activity.screenOpen).toBe(false);
+  });
+
+  it("joins one on show with the same phone number or none, and keeps its presentation", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = track(present.login({ phoneNumber: "5551234567", presentation: "sheet" }));
+    await tick();
+    await connectLoggedOut(frame);
+    const same = track(present.login({ phoneNumber: "5551234567", presentation: "modal" }));
+    const none = track(present.login());
+    await tick();
+    expect(first.settled).toBe(false);
+    expect(frame.urls.length).toBe(2);
+    expect(frame.presentations).toEqual(["sheet"]);
+    expect(count(frame, "presentation")).toBe(1);
+    expect(present.getState().screen).toBe("login");
+    frame.deliver("loginSuccess", USER);
+    await tick();
+    for (const call of [first, same, none]) {
+      expect(call.value).toEqual({ status: "completed", user: USER });
+    }
+  });
+
+  it("rejects a joined call with the open call's error", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = caught(present.login());
+    await tick();
+    const second = caught(present.login());
+    const third = caught(present.login({ signal: new AbortController().signal }));
+    frame.deliver("initialized", { success: false });
+    const error = await first;
+    expect(error.code).toBe("CONNECTION_FAILED");
+    expect(await second).toBe(error);
+    expect(await third).toBe(error);
+    expect(frame.urls.length).toBe(2);
+  });
+
+  it("a joined call's own signal ends only its own wait, and its listener is removed", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = track(present.login());
+    await tick();
+    await connectLoggedOut(frame);
+    const controller = new AbortController();
+    const add = spyOn(controller.signal, "addEventListener");
+    const remove = spyOn(controller.signal, "removeEventListener");
+    const second = present.login({ signal: controller.signal });
+    controller.abort();
+    expect(await second).toEqual({ status: "dismissed", reason: "aborted" });
+    expect(remove).toHaveBeenCalledWith("abort", add.mock.calls[0][1]);
+    await tick();
+    expect(first.settled).toBe(false);
+    expect(frame.overlayOpen).toBe(true);
+    expect(present.getState().screen).toBe("login");
+    // Settled by the open call, it removes its listener too.
+    const later = new AbortController();
+    const laterAdd = spyOn(later.signal, "addEventListener");
+    const laterRemove = spyOn(later.signal, "removeEventListener");
+    const third = present.login({ signal: later.signal });
+    frame.deliver("loginSuccess", USER);
+    expect(await third).toEqual({ status: "completed", user: USER });
+    expect(laterRemove).toHaveBeenCalledWith("abort", laterAdd.mock.calls[0][1]);
+    expect(first.value).toEqual({ status: "completed", user: USER });
+  });
+
+  it("the open call's own signal ends only its own wait while a call with no signal waits", async () => {
+    const { frame, activity, present } = setup();
+    await connectLoggedOut(frame);
+    const controller = new AbortController();
+    const first = present.login({ signal: controller.signal });
+    await tick();
+    await connectLoggedOut(frame);
+    const second = track(present.login());
+    controller.abort();
+    expect(await first).toEqual({ status: "dismissed", reason: "aborted" });
+    await tick();
+    expect(second.settled).toBe(false);
+    expect(frame.overlayOpen).toBe(true);
+    expect(present.getState().screen).toBe("login");
+    expect(activity.screenOpen).toBe(true);
+    frame.deliver("loginSuccess", USER);
+    await tick();
+    expect(second.value).toEqual({ status: "completed", user: USER });
+  });
+
+  it("dismisses the screen as aborted only once every waiting call's signal has aborted", async () => {
+    const { frame, activity, present } = setup();
+    await connectLoggedOut(frame);
+    const owner = new AbortController();
+    const joiner = new AbortController();
+    const first = present.login({ signal: owner.signal });
+    await tick();
+    await connectLoggedOut(frame);
+    const second = track(present.login({ signal: joiner.signal }));
+    owner.abort();
+    expect(await first).toEqual({ status: "dismissed", reason: "aborted" });
+    await tick();
+    expect(second.settled).toBe(false);
+    expect(present.getState().screen).toBe("login");
+    joiner.abort();
+    await tick();
+    expect(second.value).toEqual({ status: "dismissed", reason: "aborted" });
+    expect(frame.overlayOpen).toBe(false);
+    expect(present.getState().screen).toBeNull();
+    expect(activity.screenOpen).toBe(false);
+  });
+
+  it("checks a call's options before it joins, and one that fails them never becomes a call to join", async () => {
+    const { frame, activity, present } = setup();
+    await connectLoggedOut(frame);
+    const first = track(present.login());
+    await tick();
+    await connectLoggedOut(frame);
+    expect(await present.login({ signal: AbortSignal.abort() })).toEqual({ status: "dismissed", reason: "aborted" });
+    expect((await caught(present.login({ presentation: "popup" } as never))).code).toBe("INVALID_ARGUMENT");
+    expect((await caught(present.login({ signal: {} } as never))).code).toBe("INVALID_ARGUMENT");
+    expect((await caught(present.login({ phoneNumber: "123" }))).code).toBe("INVALID_ARGUMENT");
+    await tick();
+    expect(first.settled).toBe(false);
+    expect(present.getState().screen).toBe("login");
+    expect(activity.screenOpen).toBe(true);
+    present.dismiss();
+    await tick();
+    expect(first.value).toEqual({ status: "dismissed", reason: "dismissed" });
+    // With nothing left to join, the next login is its own call.
+    const next = present.login();
+    await tick();
+    expect(present.getState().screen).toBe("login");
+    frame.deliver("loginSuccess", USER);
+    expect(await next).toEqual({ status: "completed", user: USER });
+  });
+
+  it("with another phone number, replaces the open login and reloads Lucra with that number", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = present.login();
+    await tick();
+    await connectLoggedOut(frame);
+    const second = present.login({ phoneNumber: "5559876543" });
+    expect(await first).toEqual({ status: "dismissed", reason: "replaced" });
+    await tick();
+    expect(frame.urls.length).toBe(3);
+    expect(new URL(frame.urls[2]).searchParams.get("loginHint")).toBe("5559876543");
+    await connectLoggedOut(frame);
+    expect(present.getState().screen).toBe("login");
+    expect(frame.overlaysOpened).toBe(2);
+    frame.deliver("loginSuccess", USER);
+    expect(await second).toEqual({ status: "completed", user: USER });
+  });
+
+  it("does not join a login that another screen replaced in the same task", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = track(present.login());
+    await tick();
+    await connectLoggedOut(frame);
+    const wallet = present.wallet();
+    const second = track(present.login());
+    expect(await wallet).toEqual({ status: "dismissed", reason: "replaced" });
+    await tick();
+    expect(first.value).toEqual({ status: "dismissed", reason: "replaced" });
+    expect(second.settled).toBe(false);
+    expect(present.getState().screen).toBe("login");
+    expect(frame.overlaysOpened).toBe(2);
+    frame.deliver("loginSuccess", USER);
+    await tick();
+    expect(second.value).toEqual({ status: "completed", user: USER });
+  });
+
+  it("never joins a login aborted as the login it replaced closed", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = present.login({ phoneNumber: "5551234567" });
+    await tick();
+    await connectLoggedOut(frame);
+    const controller = new AbortController();
+    let armed = false;
+    present.subscribe((state) => {
+      if (armed && state.screen === null) controller.abort();
+    });
+    armed = true;
+    const second = present.login({ phoneNumber: "5559876543", signal: controller.signal });
+    armed = false;
+    const third = track(present.login());
+    expect(await first).toEqual({ status: "dismissed", reason: "replaced" });
+    expect(await second).toEqual({ status: "dismissed", reason: "aborted" });
+    await tick();
+    expect(third.settled).toBe(false);
+    expect(present.getState().screen).toBe("login");
+    frame.deliver("loginSuccess", USER);
+    await tick();
+    expect(third.value).toEqual({ status: "completed", user: USER });
+  });
+});
+
+describe("createPresent: a login while Lucra is on its login page", () => {
+  for (const how of ["exit", "dismiss()", "the signal"] as const) {
+    it(`after one ended by ${how}, opens on the page as it is, and Lucra's loginSuccess completes it`, async () => {
+      const { frame, present } = setup();
+      await connectLoggedOut(frame);
+      const controller = new AbortController();
+      const first = present.login({ phoneNumber: "5551234567", signal: controller.signal });
+      await tick();
+      await connectLoggedOut(frame);
+      // The user starts a login in Auth0's popup, then the screen closes.
+      if (how === "exit") frame.deliver("exitLucra", true);
+      else if (how === "dismiss()") present.dismiss();
+      else controller.abort();
+      expect((await first).status).toBe("dismissed");
+      expect(frame.overlayOpen).toBe(false);
+      const second = present.login();
+      await tick();
+      expect(frame.urls.length).toBe(2);
+      expect(present.getState().screen).toBe("login");
+      expect(frame.lastPosted("enableExitLucra")?.body).toBe(true);
+      frame.deliver("exitLucra", true);
+      expect(await second).toEqual({ status: "dismissed", reason: "exit" });
+      const third = present.login({ phoneNumber: "5551234567" });
+      await tick();
+      expect(frame.urls.length).toBe(2);
+      expect(frame.overlaysOpened).toBe(3);
+      // The popup the user started first finishes now.
+      frame.deliver("loginSuccess", USER);
+      expect(await third).toEqual({ status: "completed", user: USER });
+    });
+  }
+
+  it("keeps it when a screen that never navigated replaced the login", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = present.login();
+    await tick();
+    await connectLoggedOut(frame);
+    const wallet = caught(present.wallet());
+    expect(await first).toEqual({ status: "dismissed", reason: "replaced" });
+    expect((await wallet).code).toBe("NOT_LOGGED_IN");
+    expect(count(frame, "navigate")).toBe(0);
+    const second = present.login();
+    await tick();
+    expect(frame.urls.length).toBe(2);
+    expect(present.getState().screen).toBe("login");
+    frame.deliver("loginSuccess", USER);
+    expect(await second).toEqual({ status: "completed", user: USER });
+  });
+
+  it("reloads for another phone number, then keeps the page for that number", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = present.login();
+    await tick();
+    await connectLoggedOut(frame);
+    frame.deliver("exitLucra", true);
+    await first;
+    const second = present.login({ phoneNumber: "5551234567" });
+    await tick();
+    expect(frame.urls.length).toBe(3);
+    expect(new URL(frame.urls[2]).searchParams.get("loginHint")).toBe("5551234567");
+    await connectLoggedOut(frame);
+    frame.deliver("exitLucra", true);
+    await second;
+    const third = present.login({ phoneNumber: "5551234567" });
+    await tick();
+    expect(frame.urls.length).toBe(3);
+    expect(present.getState().screen).toBe("login");
+    present.dismiss();
+    await third;
+  });
+
+  for (const message of ["loginSuccess", "logoutComplete"] as const) {
+    it(`forgets it on ${message}: the next login reloads`, async () => {
+      const { frame, auth, present } = setup();
+      await connectLoggedOut(frame);
+      const first = present.login();
+      await tick();
+      await connectLoggedOut(frame);
+      frame.deliver("exitLucra", true);
+      await first;
+      // loginSuccess: the popup finished after the user left. The next login
+      // then finds nobody logged in, without Lucra starting again.
+      frame.deliver(message, USER);
+      if (message === "loginSuccess") {
+        spyOn(auth, "whenLoggedIn").mockImplementation(() =>
+          Promise.reject(new LucraError(LucraErrorCode.NOT_LOGGED_IN))
+        );
+      }
+      const second = present.login();
+      await tick();
+      expect(frame.urls.length).toBe(3);
+      await connectLoggedOut(frame);
+      expect(present.getState().screen).toBe("login");
+      present.dismiss();
+      await second;
+    });
+  }
+
+  for (const how of ["times out", "fails"] as const) {
+    it(`forgets it when the login page it loaded ${how}: the next login reloads`, async () => {
+      const { frame, present } = setup({ connectMs: 20 });
+      await connectLoggedOut(frame);
+      const first = caught(present.login());
+      await tick();
+      expect(frame.urls.length).toBe(2);
+      if (how === "fails") frame.deliver("initialized", { success: false });
+      expect((await first).code).toBe(how === "fails" ? "CONNECTION_FAILED" : "CONNECTION_TIMEOUT");
+      // Lucra starts later after all.
+      await connectLoggedOut(frame);
+      const second = present.login();
+      await tick();
+      expect(frame.urls.length).toBe(3);
+      await connectLoggedOut(frame);
+      expect(present.getState().screen).toBe("login");
+      present.dismiss();
+      await second;
+    });
+  }
+
+  it("forgets it when Lucra reloads itself, but not when it starts from the login's own restart", async () => {
+    const { frame, present } = setup();
+    await connectLoggedOut(frame);
+    const first = present.login();
+    await tick();
+    // The login's own restart starts: the page is kept.
+    await connectLoggedOut(frame);
+    frame.deliver("exitLucra", true);
+    await first;
+    const second = present.login();
+    await tick();
+    expect(frame.urls.length).toBe(2);
+    frame.deliver("exitLucra", true);
+    await second;
+    // Lucra reloads itself. It may have landed elsewhere, or lost the login hint.
+    await connectLoggedOut(frame);
+    const third = present.login();
+    await tick();
+    expect(frame.urls.length).toBe(3);
+    await connectLoggedOut(frame);
+    expect(present.getState().screen).toBe("login");
+    present.dismiss();
+    await third;
+  });
+
+  it("forgets it once a screen navigates Lucra away: the next login reloads", async () => {
+    const { frame, auth, present } = setup();
+    await connectLoggedOut(frame);
+    const first = present.login();
+    await tick();
+    await connectLoggedOut(frame);
+    frame.deliver("exitLucra", true);
+    await first;
+    // A page screen shows, as it would for a user who is logged in.
+    const loggedIn = spyOn(auth, "whenLoggedIn").mockImplementation(() => Promise.resolve());
+    const wallet = present.wallet();
+    await tick();
+    expect(count(frame, "navigate")).toBe(1);
+    present.dismiss();
+    await wallet;
+    loggedIn.mockRestore();
+    const second = present.login();
+    await tick();
+    expect(frame.urls.length).toBe(3);
+    await connectLoggedOut(frame);
+    expect(present.getState().screen).toBe("login");
+    present.dismiss();
+    await second;
   });
 });
 
@@ -1297,15 +1692,6 @@ describe("createPresent: minigame", () => {
     frame.answer("presentMinigameRequest", "apiRequestError", { code });
   const navigations = (frame: FakeFrame) =>
     frame.posted.filter((message) => message.type === "navigate").map((message) => message.body);
-  // Records how a promise settled, so a test can check it is still pending.
-  const track = (promise: Promise<unknown>) => {
-    const seen: { settled: boolean; value?: unknown; error?: LucraError } = { settled: false };
-    promise.then(
-      (value) => Object.assign(seen, { settled: true, value }),
-      (error) => Object.assign(seen, { settled: true, error })
-    );
-    return seen;
-  };
 
   // Starts the game and waits until it shows.
   async function showGame(
