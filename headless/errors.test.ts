@@ -68,6 +68,8 @@ describe("LucraError", () => {
       "INVALID_AT_STAKE",
       "INVALID_REWARD_TYPE",
       "INVALID_PLAY_STYLE",
+      "ATTEMPT_NOT_FINISHED",
+      "NO_ATTEMPTS_REMAINING",
       "API_ERROR",
       "NOT_FOUND",
       "CANCELLED",

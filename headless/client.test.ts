@@ -69,7 +69,7 @@ describe("createClient", () => {
       ["achievements", "auth", "destroy", "matchups", "minigames", "on", "present", "rewards", "tournaments", "whenConnected", "withRemediation"]
     );
     expect(Object.keys(client.auth).sort()).toEqual(["getIdentityToken", "getState", "isLoggedIn", "logout", "submitDemographics", "subscribe", "updateUser"]);
-    expect(Object.keys(client.tournaments).sort()).toEqual(["autoJoin", "get", "join", "leaderboard", "list"]);
+    expect(Object.keys(client.tournaments).sort()).toEqual(["autoJoin", "get", "join", "leaderboard", "list", "markRoundViewed"]);
     expect(Object.keys(client.matchups).sort()).toEqual(["accept", "cancel", "create", "get", "getDetails", "list", "listByTypeStatus", "searchByMetadata", "watch"]);
     expect(Object.keys(client.achievements).sort()).toEqual(["claim", "list", "markViewed"]);
     expect(Object.keys(client.rewards).sort()).toEqual(["claim", "list"]);

@@ -44,6 +44,7 @@ export type LucraMinigameInput = {
     mode: LucraMinigameMode;
     amount?: number;
     matchupId?: string;
+    joinCode?: string;
     signal?: AbortSignal;
     presentation?: LucraPresentation;
 };

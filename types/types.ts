@@ -55,6 +55,7 @@ export enum LucraClientMessageType {
   claimTournamentRewardResponse = "claimTournamentRewardResponse",
   claimAchievementResponse = "claimAchievementResponse",
   markAchievementViewedResponse = "markAchievementViewedResponse",
+  markTournamentRoundViewedResponse = "markTournamentRoundViewedResponse",
   updateUserResponse = "updateUserResponse",
   submitDemographicsResponse = "submitDemographicsResponse",
   identityTokenResponse = "identityTokenResponse",
@@ -92,6 +93,7 @@ export enum MessageTypeToLucraClient {
   claimTournamentRewardRequest = "claimTournamentRewardRequest",
   claimAchievementRequest = "claimAchievementRequest",
   markAchievementViewedRequest = "markAchievementViewedRequest",
+  markTournamentRoundViewedRequest = "markTournamentRoundViewedRequest",
   updateUserRequest = "updateUserRequest",
   submitDemographicsRequest = "submitDemographicsRequest",
   identityTokenRequest = "identityTokenRequest",
@@ -518,6 +520,8 @@ export type LucraClaimTournamentRewardResult = LucraClaimTournamentRewardBody;
 export type LucraTournament = {
   matchupId: string;
   canJoinTournament?: boolean | null;
+  // Whether the logged in user has joined.
+  isUserPresent?: boolean | null;
   matchup?: {
     starts_at?: string | null;
     expires_at?: string | null;
@@ -527,6 +531,8 @@ export type LucraTournament = {
       buy_in_amount: number;
       icon_url?: string | null;
       type: string;
+      // How many times a user may play, the first play included.
+      max_attempts?: number | null;
     } | null;
     pool_payout_reward_structures: {
       place: number;
@@ -708,6 +714,18 @@ export type LucraTournamentResponse = {
 export type LucraJoinTournamentResponse = {
   matchupId: string;
 };
+
+// Wire-only body of joinTournamentRequest, not exported from index.ts. joinCode is
+// the code a private tournament asks for, sent only when given.
+export type LucraJoinTournamentBody = {
+  matchupId: string;
+  joinCode?: string;
+};
+
+// Marks a finished attempt's result seen, so attempt_data.present_to_user clears.
+// attempt is the attempt's number, as in attempt_data.scores.
+export type LucraMarkTournamentRoundViewedBody = { matchupId: string; attempt: number };
+export type LucraMarkTournamentRoundViewedResult = LucraMarkTournamentRoundViewedBody;
 
 // ---------------------------------------------------------------------------
 // Games You Play (recreational game) matchups.
@@ -921,6 +939,11 @@ export enum LucraApiErrorCode {
   invalidAtStake = "INVALID_AT_STAKE",
   invalidRewardType = "INVALID_REWARD_TYPE",
   invalidPlayStyle = "INVALID_PLAY_STYLE",
+  // A join of a tournament the user already played, refused: the previous attempt
+  // is not finished yet (clears once it finishes), or every attempt is used. Do
+  // not retry as is.
+  attemptNotFinished = "ATTEMPT_NOT_FINISHED",
+  noAttemptsRemaining = "NO_ATTEMPTS_REMAINING",
   // Catch-all for a failure with no more specific code: an API or network
   // error, or a rejection the web-app cannot classify. `message` carries the
   // detail returned by the API when there is one.
@@ -998,6 +1021,8 @@ export type LucraPresentMinigameBody = {
   // Only for mode "tournament", where it is the tournament id and is required.
   // Lucra refuses it with any other mode.
   matchupId?: string;
+  // Only for mode "tournament": the code a private tournament asks for.
+  joinCode?: string;
 };
 
 // Sent with the request's requestId once the session has started and the game is on

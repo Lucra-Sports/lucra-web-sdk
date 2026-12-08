@@ -99,6 +99,7 @@ describe("createApi: reads", () => {
     for (const call of [
       () => api.tournaments.get("t1"),
       () => api.tournaments.leaderboard("t1"),
+      () => api.tournaments.markRoundViewed("t1", 1),
       () => api.achievements.list(),
       () => api.achievements.markViewed("a1"),
       () => api.auth.updateUser({ email: "ada@example.com" }),
@@ -114,6 +115,7 @@ describe("createApi: reads", () => {
     }
     expect(count(frame, "tournamentRequest")).toBe(0);
     expect(count(frame, "tournamentLeaderboardRequest")).toBe(0);
+    expect(count(frame, "markTournamentRoundViewedRequest")).toBe(0);
     expect(count(frame, "achievementsRequest")).toBe(0);
     expect(count(frame, "markAchievementViewedRequest")).toBe(0);
     expect(count(frame, "updateUserRequest")).toBe(0);
@@ -248,6 +250,53 @@ describe("createApi: reads", () => {
     expect(await first).toBeUndefined();
     expect(await second).toBeUndefined();
     expect(await claim).toBeUndefined();
+  });
+
+  it("marks a tournament round viewed and resolves with nothing", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const mark = api.tournaments.markRoundViewed("t1", 2);
+    await tick();
+    expect(frame.lastPosted("markTournamentRoundViewedRequest")?.body).toEqual({ matchupId: "t1", attempt: 2 });
+    frame.answer("markTournamentRoundViewedRequest", "markTournamentRoundViewedResponse", {
+      matchupId: "t1",
+      attempt: 2,
+    });
+    expect(await mark).toBeUndefined();
+  });
+
+  it("does not treat markRoundViewed as a write", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const join = api.tournaments.join("t1");
+    const mark = api.tournaments.markRoundViewed("t1", 1);
+    await tick();
+    expect(count(frame, "joinTournamentRequest")).toBe(1);
+    expect(count(frame, "markTournamentRoundViewedRequest")).toBe(1);
+    frame.answer("markTournamentRoundViewedRequest", "markTournamentRoundViewedResponse", {});
+    expect(await mark).toBeUndefined();
+    frame.answer("joinTournamentRequest", "joinTournamentResponse", { matchupId: "t1" });
+    await join;
+  });
+
+  it("rejects an attempt that is not a whole number with INVALID_ARGUMENT before anything is sent", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    for (const attempt of [undefined, 1.5, "1", Number.NaN]) {
+      const error = await caught(api.tournaments.markRoundViewed("t1", attempt as never));
+      expect(error.code).toBe("INVALID_ARGUMENT");
+      expect(error.hint).toBe("attempt must be a whole number.");
+    }
+    expect(count(frame, "markTournamentRoundViewedRequest")).toBe(0);
+  });
+
+  it("rejects markRoundViewed with TIMEOUT and a known outcome when Lucra does not answer", async () => {
+    const { frame, api } = setup({ requestMs: 50 });
+    await connectLoggedIn(frame);
+    const error = await caught(api.tournaments.markRoundViewed("t1", 1));
+    expect(error.code).toBe("TIMEOUT");
+    expect(error.outcomeUnknown).toBe(false);
+    expect(count(frame, "markTournamentRoundViewedRequest")).toBe(1);
   });
 
   it("sends the user's details and resolves with nothing", async () => {
@@ -656,6 +705,24 @@ describe("createApi: writes", () => {
     }
   });
 
+  it("sends joinCode with a join only when given", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const plain = api.tournaments.join("t1", {});
+    await tick();
+    expect(frame.lastPosted("joinTournamentRequest")?.body).toStrictEqual({ matchupId: "t1" });
+    frame.answer("joinTournamentRequest", "joinTournamentResponse", { matchupId: "t1" });
+    await plain;
+    const coded = api.tournaments.join("t2", { joinCode: "ABC123" });
+    await tick();
+    expect(frame.lastPosted("joinTournamentRequest")?.body).toStrictEqual({
+      matchupId: "t2",
+      joinCode: "ABC123",
+    });
+    frame.answer("joinTournamentRequest", "joinTournamentResponse", { matchupId: "t2" });
+    expect(await coded).toEqual({ matchupId: "t2" });
+  });
+
   it("turns joinTournamentError into a LucraError that names the fix", async () => {
     const { frame, api } = setup();
     await connectLoggedIn(frame);
@@ -865,6 +932,32 @@ describe("createApi: reads across a restart", () => {
     refused.frame.deliver("initialized", { success: false });
     expect((await caught(refused.api.auth.updateUser({ email: "ada@example.com" }))).code).toBe(
       "CONNECTION_FAILED"
+    );
+  });
+
+  it("does not send markRoundViewed again after a restart", async () => {
+    const { frame, api } = setup();
+    await connectLoggedIn(frame);
+    const mark = caught(api.tournaments.markRoundViewed("t1", 1));
+    await tick();
+    await connectLoggedIn(frame);
+    await tick();
+    expect(count(frame, "markTournamentRoundViewedRequest")).toBe(1);
+    const error = await mark;
+    expect(error.code).toBe("CONNECTION_RESET");
+    expect(error.outcomeUnknown).toBe(false);
+  });
+
+  it("does not wait for Lucra to start before markRoundViewed", async () => {
+    const { frame, auth, api } = setup();
+    expect(auth.getState().status).toBe("loading");
+    const mark = caught(api.tournaments.markRoundViewed("t1", 1));
+    await connectLoggedIn(frame);
+    expect(count(frame, "markTournamentRoundViewedRequest")).toBe(0);
+    const error = await mark;
+    expect(error.code).toBe("NOT_LOGGED_IN");
+    expect(error.hint).toBe(
+      'lucra.tournaments.markRoundViewed() does not wait for a login. Call it once the status is "loggedIn".'
     );
   });
 

@@ -98,9 +98,9 @@ Several reads work before login: `api.tournaments()`, `api.matchup()`, `api.matc
 and `api.subscribeToMatchupDetails()`. All await initialization
 internally, so they need no `await client.ready`. `api.tournaments()` is the best end-to-end probe
 that the postMessage channel works at all. Everything else (`achievements`, `tournament`,
-`tournamentLeaderboard`, `joinTournament`, `autoJoinTournaments`, and the GYP writes
-`createRecreationalGame`, `acceptVersusRecreationalGame`, `acceptFreeForAllRecreationalGame`,
-`cancelRecreationalGame`) needs a logged-in user and should be sequenced after `await client.ready`.
+`tournamentLeaderboard`, `joinTournament`, `autoJoinTournaments`, `markTournamentRoundViewed`, and
+the GYP writes `createRecreationalGame`, `acceptVersusRecreationalGame`,
+`acceptFreeForAllRecreationalGame`, `cancelRecreationalGame`) needs a logged-in user and should be sequenced after `await client.ready`.
 
 Two points to note:
 
@@ -133,6 +133,7 @@ Lucra flow, wait for its completion event, and retry:
 | `LOCATION_ERROR` | show `error.message` to the user as-is — it is a curated message carrying the geocompliance information they need; it also says whether Lucra rejected the region or the browser's geolocation failed | — | **No** for a rejected region; yes once a browser-side failure is fixed |
 | `NOT_ALLOWED` | nothing: show `message` (blocked account, matchup not `OPEN`, already joined, not the creator, or another GYP write of the same kind pending) | none | **No**, except `"Another <name> request is already in progress"`: retry once the pending call settles (read the matchup first if your app had none pending) |
 | `INVALID_AT_STAKE`, `INVALID_REWARD_TYPE`, `INVALID_PLAY_STYLE` | nothing: GYP create input is invalid; `message` names the field | none | Only with fixed input |
+| `ATTEMPT_NOT_FINISHED`, `NO_ATTEMPTS_REMAINING` | nothing: a join of a tournament the user already played, whose previous attempt is not finished, or with no attempts left; show `message` ([Replays](../../2.1_tournaments_headless.md#replays)) | none | **No**, not as is. `ATTEMPT_NOT_FINISHED` clears once the attempt finishes: read the tournament again first |
 | `API_ERROR` | nothing: surface `message` | none | Reads: yes (transient). GYP writes: **never automatically**, the outcome may be unknown |
 
 Remove each completion listener with `off()` once it fires, or repeated failures stack duplicate
@@ -201,8 +202,8 @@ drive the SDK, not from the SDK itself.
   cards → on tap, either your own detail view (`api.tournament` after `ready`) or hand off to
   `dialog().tournamentDetails(matchupId)`.
 - **Gated join from your own button**: `await client.ready` (login on `LucraUserNotLoggedIn`) →
-  `api.joinTournament(id)` → remediation loop above → `tournamentJoined` event confirms, same as
-  UI-path joins.
+  `api.joinTournament(id)` → remediation loop above → the resolved promise confirms.
+  `tournamentJoined` fires only for joins in Lucra's own screens, never for this call.
 - **Custom achievements screen**: `await client.ready` → `api.achievements()` → render;
   achievements is a single call documented inline in [Headless on Web](../../2.0_headless.md#achievements).
 - **GYP matchup from your own UI**: creator calls `api.createRecreationalGame(input)` after

@@ -8,6 +8,8 @@ export declare const LucraErrorCode: {
     readonly INVALID_AT_STAKE: "INVALID_AT_STAKE";
     readonly INVALID_REWARD_TYPE: "INVALID_REWARD_TYPE";
     readonly INVALID_PLAY_STYLE: "INVALID_PLAY_STYLE";
+    readonly ATTEMPT_NOT_FINISHED: "ATTEMPT_NOT_FINISHED";
+    readonly NO_ATTEMPTS_REMAINING: "NO_ATTEMPTS_REMAINING";
     readonly API_ERROR: "API_ERROR";
     readonly NOT_LOGGED_IN: "NOT_LOGGED_IN";
     readonly NOT_FOUND: "NOT_FOUND";
