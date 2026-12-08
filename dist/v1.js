@@ -79,9 +79,7 @@ export class LucraClient extends LucraClientBase {
             this._handleUserInfo(event.data.data);
         }
         if (event.data.type === LucraClientMessageType.initialized) {
-            // A trigger frame shares the origin but is not the login page, so its initialized
-            // must not advance the login page's load tracking.
-            this._handleInitialized(event.data.data, this.triggerFrames.has(event.source));
+            this._handleInitialized(event.data.data);
             this._replayEnableExitLucra();
             this._resumeMatchupDetailsSubscription();
         }

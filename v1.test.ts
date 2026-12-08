@@ -2622,28 +2622,20 @@ describe("LucraClient login() reload", () => {
     expect(srcs).toHaveLength(2);
   });
 
-  it("keeps the login page through the initialized its own load causes", async () => {
+  it("keeps the login page through a stale initialized and the login page's own", async () => {
     const { client, srcs } = loginClient();
+    open(client).home();
     open(client).login();
-    await initialized(client);
 
+    // The startup page's late initialized, then the login page's own.
+    await initialized(client);
+    await initialized(client);
     open(client).login();
 
     expect(srcs).toHaveLength(1);
   });
 
-  it("reloads after an initialized the login load did not cause", async () => {
-    const { client, srcs } = loginClient();
-    open(client).login();
-    await initialized(client);
-    await initialized(client);
-
-    open(client).login();
-
-    expect(srcs).toHaveLength(2);
-  });
-
-  it("ignores an initialized from a minigame trigger frame", async () => {
+  it("keeps the login page through an initialized from a minigame trigger frame", async () => {
     const { client, srcs } = loginClient();
     const triggerWindow = {} as Window;
     (client as any).triggerFrames.set(triggerWindow, {});
