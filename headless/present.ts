@@ -12,6 +12,7 @@ import type { Activity } from "./api.js";
 import type { Auth } from "./auth.js";
 import { LucraError, LucraErrorCode, invalid, isLucraError } from "./errors.js";
 import { createEmitter } from "./events.js";
+import { walletOriginFor, WALLET_RESULTS_PARAMS } from "../popup.js";
 import {
   PRESENTATIONS,
   PRESENTATION_HINT,
@@ -543,7 +544,10 @@ export function createPresent(options: {
       if (popup?.focus()) return Promise.resolve({ status: "alreadyOpen" });
       let handle: Popup;
       try {
-        handle = frame.openPopup(buildUrl(urls, "app/add-funds"));
+        handle = frame.openPopup(
+          buildUrl(urls, "app/add-funds", WALLET_RESULTS_PARAMS),
+          walletOriginFor(urls.config.env)
+        );
       } catch (cause) {
         return Promise.reject(
           new LucraError(LucraErrorCode.POPUP_BLOCKED, undefined, { cause })

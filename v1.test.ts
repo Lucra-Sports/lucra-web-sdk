@@ -1827,6 +1827,7 @@ describe("LucraClient.popup().deposit", () => {
     expect(url.pathname).toBe("/app/add-funds");
     expect(url.searchParams.get("apiKey")).toBe("test-api-key");
     expect(url.searchParams.get("parentUrl")).toBe("https://client.example.com");
+    expect(url.searchParams.get("walletResults")).toBe("1");
   });
 
   it("throws when the browser blocks the popup", () => {
@@ -1877,6 +1878,75 @@ describe("LucraClient.popup().deposit", () => {
       toastType: "success",
       message: "Funds deposit successful",
     });
+  });
+
+  const WALLET_ORIGIN = "https://wallet.sandbox.lucrasports.com";
+  const WALLET_SUCCESS = {
+    type: "lucra-wallet",
+    event: "transaction",
+    action: "DEPOSIT",
+    status: "success",
+  };
+  // Sends a message event to every message listener the SDK added to the page.
+  const sendToPage = (event: { source: unknown; origin: string; data: unknown }) => {
+    const added = (globalThis as any).window.addEventListener.mock.calls as [string, Function][];
+    for (const [type, listener] of added) if (type === "message") listener(event);
+  };
+
+  it("routes a wallet deposit result from the popup window to onClose and closes the window", () => {
+    const w = installFakeWindow();
+    restore = w.restore;
+    const client = LucraClient.initialize(baseConfig);
+
+    const popup = client.popup().deposit();
+    const onClose = mock(() => {});
+    popup.onClose(onClose);
+
+    sendToPage({ source: w.fakeWin, origin: WALLET_ORIGIN, data: WALLET_SUCCESS });
+
+    expect(w.fakeWin.close).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith({
+      toastType: "success",
+      message: "Funds deposit successful",
+    });
+  });
+
+  it("closes with no result when the wallet reports an exit", () => {
+    const w = installFakeWindow();
+    restore = w.restore;
+    const client = LucraClient.initialize(baseConfig);
+
+    const popup = client.popup().deposit();
+    const onClose = mock(() => {});
+    popup.onClose(onClose);
+
+    sendToPage({
+      source: w.fakeWin,
+      origin: WALLET_ORIGIN,
+      data: { type: "lucra-wallet", event: "exit" },
+    });
+
+    expect(w.fakeWin.close).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith(undefined);
+  });
+
+  it("ignores a wallet result from another window, another origin, or the Lucra app origin", () => {
+    const w = installFakeWindow();
+    restore = w.restore;
+    const client = LucraClient.initialize(baseConfig);
+
+    const popup = client.popup().deposit();
+    const onClose = mock(() => {});
+    popup.onClose(onClose);
+
+    sendToPage({ source: {}, origin: WALLET_ORIGIN, data: WALLET_SUCCESS });
+    sendToPage({ source: w.fakeWin, origin: "https://provider.example.com", data: WALLET_SUCCESS });
+    sendToPage({ source: w.fakeWin, origin: LUCRA_ORIGIN, data: WALLET_SUCCESS });
+    sendToPage({ source: w.fakeWin, origin: WALLET_ORIGIN, data: { type: "lucra-wallet" } });
+
+    expect(w.fakeWin.close).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("ignores a LucraPopupMessage from a foreign origin", async () => {
@@ -2256,7 +2326,11 @@ describe("createPopup", () => {
     const w = installFakeWindow();
     restore = w.restore;
 
-    const popup = createPopup("https://test-tenant.sandbox.lucrasports.com/app/add-funds", 5);
+    const popup = createPopup(
+      "https://test-tenant.sandbox.lucrasports.com/app/add-funds",
+      "https://wallet.sandbox.lucrasports.com",
+      5
+    );
     const onClose = mock(() => {});
     popup.onClose(onClose);
 

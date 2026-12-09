@@ -47,8 +47,9 @@ export type Frame = {
   // Shows the frame over the page in `presentation`. It draws no exit: Lucra
   // shows its own, and the app can call present.dismiss().
   openOverlay(presentation: LucraPresentation): Overlay;
-  // Opens a real popup window. Throws when the browser blocks it.
-  openPopup(url: string): Popup;
+  // Opens a real popup window. Throws when the browser blocks it. Wallet
+  // results count only from `walletOrigin`.
+  openPopup(url: string, walletOrigin: string): Popup;
   // The page's bottom safe area inset in CSS pixels, 0 where the page reports
   // none or there is no page.
   safeAreaInsetBottom(): number;
@@ -319,9 +320,9 @@ export function createDomFrame(
       };
     },
 
-    openPopup(url) {
+    openPopup(url, walletOrigin) {
       const win = openPopupWindow(url);
-      const popup = trackPopup(win);
+      const popup = trackPopup(win, walletOrigin);
       return {
         ...popup,
         focus() {

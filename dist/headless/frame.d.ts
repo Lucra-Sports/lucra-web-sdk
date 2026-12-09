@@ -24,7 +24,7 @@ export type Frame = {
     post(message: OutboundMessage): void;
     onMessage(listener: (message: InboundMessage) => void): () => void;
     openOverlay(presentation: LucraPresentation): Overlay;
-    openPopup(url: string): Popup;
+    openPopup(url: string, walletOrigin: string): Popup;
     safeAreaInsetBottom(): number;
     destroy(): void;
 };

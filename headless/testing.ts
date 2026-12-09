@@ -4,6 +4,8 @@ import type { LucraPresentation } from "./types.js";
 
 export type FakePopup = {
   url: string;
+  // The wallet origin the popup was told to take results from.
+  walletOrigin: string;
   closed: boolean;
   // How many times the window was brought to the front.
   focused: number;
@@ -89,12 +91,13 @@ export function createFakeFrame(): FakeFrame {
       return overlay;
     },
     safeAreaInsetBottom: () => frame.bottomInset,
-    openPopup(url) {
+    openPopup(url, walletOrigin) {
       if (frame.blockPopups) throw new Error("Popup blocked");
       const callbacks = new Set<(result?: LucraPopupResult) => void>();
       let result: LucraPopupResult | undefined;
       const record: FakePopup = {
         url,
+        walletOrigin,
         closed: false,
         focused: 0,
         windowClosed: false,

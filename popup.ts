@@ -1,4 +1,4 @@
-import type { LucraPopup, LucraPopupResult } from "./types/types.js";
+import type { LucraEnvironment, LucraPopup, LucraPopupResult } from "./types/types.js";
 
 // Internal handle: LucraPopup plus a resolve() the client calls when the web app
 // reports a deposit result, so the result rides along to onClose before close().
@@ -11,6 +11,33 @@ const POPUP_WINDOW_NAME = "lucrasports:deposit:popup";
 export const POPUP_WIDTH = 430;
 export const POPUP_HEIGHT = 800;
 
+// A record, so adding a LucraEnvironment without listing it here fails the build.
+const WALLET_ORIGINS: Record<LucraEnvironment, string> = {
+  local: "http://localhost:3005",
+  dev1: "https://wallet.dev1.lucrasports.com",
+  dev2: "https://wallet.dev2.lucrasports.com",
+  staging: "https://wallet.staging.lucrasports.com",
+  sandbox: "https://wallet.sandbox.lucrasports.com",
+  production: "https://wallet.lucrasports.com",
+};
+
+// Origin of the Lucra wallet page the Add Funds popup can move to.
+export function walletOriginFor(env: LucraEnvironment): string {
+  return WALLET_ORIGINS[env];
+}
+
+// Query parameters on the Add Funds popup URL. They tell the Lucra app that
+// this SDK reads the wallet page's results.
+export const WALLET_RESULTS_PARAMS = { walletResults: "1" } as const;
+
+// What the wallet page posts to its opener, and the result each settled deposit
+// maps to. The messages match what the Lucra app reports for the same deposit.
+const WALLET_MESSAGE_TYPE = "lucra-wallet";
+const DEPOSIT_RESULTS = new Map<unknown, string>([
+  ["success", "Funds deposit successful"],
+  ["pending", "Funds deposit pending"],
+]);
+
 // Centered popup window features, mirroring lucra-web-app's openAddFundsPopup.
 function popupFeatures(): string {
   const left = window.screenX + (window.innerWidth - POPUP_WIDTH) / 2;
@@ -21,8 +48,12 @@ function popupFeatures(): string {
 // Opens `url` in a real popup window and returns a handle. The popup
 // self-closes when the web app finishes a deposit.
 // pollMs is overridable so tests can poll faster than the 500ms default.
-export function createPopup(url: string, pollMs = 500): LucraPopupHandle {
-  return trackPopup(openPopupWindow(url), pollMs);
+export function createPopup(
+  url: string,
+  walletOrigin: string,
+  pollMs = 500
+): LucraPopupHandle {
+  return trackPopup(openPopupWindow(url), walletOrigin, pollMs);
 }
 
 // Opens `url` in the centered popup window. window.open returns null when the
@@ -41,7 +72,16 @@ export function openPopupWindow(url: string): Window {
 
 // Wraps an open popup window in a handle. Polling window.closed covers the web
 // app closing it after a deposit and the user dismissing it.
-export function trackPopup(win: Window, pollMs = 500): LucraPopupHandle {
+//
+// The Lucra app can replace the popup's page with the wallet page, which then
+// reports to this page from `walletOrigin`. Only a message from the tracked
+// window counts, and only from that origin: a payment provider's page loads in
+// the same window during a card or bank deposit.
+export function trackPopup(
+  win: Window,
+  walletOrigin: string,
+  pollMs = 500
+): LucraPopupHandle {
   const onCloseCallbacks = new Set<(result?: LucraPopupResult) => void>();
   let closed = false;
   let result: LucraPopupResult | undefined;
@@ -52,6 +92,10 @@ export function trackPopup(win: Window, pollMs = 500): LucraPopupHandle {
       if (closed) return;
       closed = true;
       if (interval) clearInterval(interval);
+      // destroy() can run where the page is already gone.
+      if (typeof window !== "undefined") {
+        window.removeEventListener("message", onWalletMessage);
+      }
       try {
         win.close();
       } catch (e) {
@@ -68,6 +112,21 @@ export function trackPopup(win: Window, pollMs = 500): LucraPopupHandle {
       popup.close();
     },
   };
+
+  function onWalletMessage(event: MessageEvent) {
+    if (event.source !== win || event.origin !== walletOrigin) return;
+    const data = event.data;
+    if (!data || typeof data !== "object" || data.type !== WALLET_MESSAGE_TYPE) return;
+    if (data.event === "exit" || data.event === "transactionHistory") {
+      popup.close();
+      return;
+    }
+    if (data.event !== "transaction" || data.action !== "DEPOSIT") return;
+    // A failed or canceled deposit has no entry: the window stays open.
+    const message = DEPOSIT_RESULTS.get(data.status);
+    if (message) popup.resolve({ toastType: "success", message });
+  }
+  window.addEventListener("message", onWalletMessage);
 
   interval = setInterval(() => {
     if (win.closed) popup.close();

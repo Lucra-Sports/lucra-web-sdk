@@ -47,7 +47,12 @@ import {
 } from "./utils.js";
 import { cancelReason, createApiRequest, type ApiRequest } from "./api-request.js";
 import { createDialog } from "./dialog.js";
-import { createPopup, type LucraPopupHandle } from "./popup.js";
+import {
+  createPopup,
+  walletOriginFor,
+  WALLET_RESULTS_PARAMS,
+  type LucraPopupHandle,
+} from "./popup.js";
 import { LucraUserNotLoggedIn, LucraClientNotOpen, LucraApiError } from "./errors.js";
 
 // Reason the in-flight isLoggedIn request is rejected with when a newer one
@@ -786,11 +791,14 @@ export class LucraClientBase extends EventTarget {
   // iframe was ever opened.
   private _presentPopup(path: string): LucraPopup {
     this.setUpEventListener();
-    const url = this._buildIframeUrl({ path });
+    const url = this._buildIframeUrl({
+      path,
+      params: new URLSearchParams(WALLET_RESULTS_PARAMS),
+    });
 
     this._activePopup?.close();
 
-    const popup = createPopup(url.toString());
+    const popup = createPopup(url.toString(), walletOriginFor(this.env));
     popup.onClose(() => {
       if (this._activePopup === popup) this._activePopup = null;
     });

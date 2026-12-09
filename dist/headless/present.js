@@ -1,6 +1,7 @@
 import { LUCRA_POPUP_MESSAGE_TYPE, LucraClientMessageType, MessageTypeToLucraClient, } from "../types/types.js";
 import { LucraError, LucraErrorCode, invalid, isLucraError } from "./errors.js";
 import { createEmitter } from "./events.js";
+import { walletOriginFor, WALLET_RESULTS_PARAMS } from "../popup.js";
 import { PRESENTATIONS, PRESENTATION_HINT, } from "./frame.js";
 import { HOME_PATH, buildUrl, navigateTarget } from "./url.js";
 const PHONE_NUMBER = /^[0-9]{10}$/;
@@ -401,7 +402,7 @@ export function createPresent(options) {
                 return Promise.resolve({ status: "alreadyOpen" });
             let handle;
             try {
-                handle = frame.openPopup(buildUrl(urls, "app/add-funds"));
+                handle = frame.openPopup(buildUrl(urls, "app/add-funds", WALLET_RESULTS_PARAMS), walletOriginFor(urls.config.env));
             }
             catch (cause) {
                 return Promise.reject(new LucraError(LucraErrorCode.POPUP_BLOCKED, undefined, { cause }));
