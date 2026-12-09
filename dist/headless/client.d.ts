@@ -2,7 +2,7 @@ import { type Api } from "./api.js";
 import { type Frame } from "./frame.js";
 import { type Present } from "./present.js";
 import { type Timeouts } from "./session.js";
-import type { LucraAuthState, LucraClientConfig, LucraHeadlessEventMap, LucraMatchupWatch, LucraMatchupWatchHandlers } from "./types.js";
+import type { LucraAuthState, LucraClientConfig, LucraHeadlessEventMap, LucraMatchupWatch, LucraMatchupWatchHandlers, LucraShareUrlHandler } from "./types.js";
 export type LucraHeadlessClient = {
     auth: {
         getState(): LucraAuthState;
@@ -13,6 +13,7 @@ export type LucraHeadlessClient = {
     tournaments: Api["tournaments"];
     matchups: Api["matchups"] & {
         watch(matchupId: string, handlers: LucraMatchupWatchHandlers): LucraMatchupWatch;
+        setShareUrlHandler(handler: LucraShareUrlHandler): () => void;
     };
     achievements: Api["achievements"];
     rewards: Api["rewards"];

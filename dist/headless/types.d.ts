@@ -76,6 +76,7 @@ export type LucraMatchupWatchHandlers = {
 export type LucraMatchupWatch = {
     stop: () => void;
 };
+export type LucraShareUrlHandler = (matchupId: string) => string | undefined | Promise<string | undefined>;
 export type LucraHeadlessEventMap = {
     matchupCreated: {
         matchupId: string;

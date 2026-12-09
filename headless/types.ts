@@ -181,6 +181,11 @@ export type LucraMatchupWatch = {
   stop: () => void;
 };
 
+// Returns the link Lucra shares for a matchup, or undefined for Lucra's own link.
+export type LucraShareUrlHandler = (
+  matchupId: string
+) => string | undefined | Promise<string | undefined>;
+
 // Things that happen inside Lucra without your app asking for them.
 export type LucraHeadlessEventMap = {
   matchupCreated: { matchupId: string };
