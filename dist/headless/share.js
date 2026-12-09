@@ -37,6 +37,9 @@ export function createShare({ session, lucraOrigin }) {
                     current = null;
             };
         },
-        destroy: unsubscribe,
+        destroy() {
+            current = null;
+            unsubscribe();
+        },
     };
 }

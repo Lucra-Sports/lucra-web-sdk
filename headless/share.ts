@@ -43,6 +43,9 @@ export function createShare({ session, lucraOrigin }: { session: Session; lucraO
         if (current === entry) current = null;
       };
     },
-    destroy: unsubscribe,
+    destroy() {
+      current = null;
+      unsubscribe();
+    },
   };
 }

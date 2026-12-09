@@ -365,10 +365,11 @@ and `lucra.auth`, and have a human run login and Add Funds.
   `onError` with `CANCELLED`. Never call `watch()` once per card in a list: only the last one
   stays live. The user's own `accept` and `cancel` arrive as updates while the watch is live, but
   no API says whether it still is: read the matchup again after either one settles.
-- **Share links:** when a Lucra screen shares a matchup, Lucra shows the link that
-  `lucra.matchups.setShareUrlHandler((matchupId) => url)` returns, or its own for `undefined`, a
-  throw, or no handler. It waits about 2 seconds and may reuse a link for about 5 minutes. Setting
-  one replaces the last, and the returned function removes it. See [Share links](../../3.0_headless_client.md#share-links).
+- **Share links:** `lucra.matchups.setShareUrlHandler(handler)` sets a handler that gets the
+  matchup id and returns the link Lucra shows when a Lucra screen shares that matchup. Lucra shows
+  its own link when the handler returns `undefined` or throws, or when none is set. It waits about
+  2 seconds and may reuse a link for about 5 minutes. Setting one replaces the last.
+  `setShareUrlHandler` returns a function that removes the handler, not a link. See [Share links](../../3.0_headless_client.md#share-links).
 - Matchup data names other users, and `lucra.auth` holds the user's own personal details. Do not
   log either or send it to analytics.
 
