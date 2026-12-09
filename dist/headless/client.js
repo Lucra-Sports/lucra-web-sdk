@@ -6,6 +6,7 @@ import { PRESENTATIONS, PRESENTATION_HINT, createDomFrame, createNullFrame, hasD
 import { createPresent } from "./present.js";
 import { createWithRemediation } from "./remediate.js";
 import { DEFAULT_TIMEOUTS, createSession } from "./session.js";
+import { createShare } from "./share.js";
 import { HOME_PATH, buildUrl, lucraOrigin } from "./url.js";
 import { createWatch } from "./watch.js";
 // Lucra messages that are passed on to lucra.on listeners unchanged.
@@ -33,6 +34,7 @@ export function createClient(config, deps) {
     const activity = { screenOpen: false };
     const api = createApi({ session, auth, activity, requestMs: timeouts.requestMs });
     const watch = createWatch({ session });
+    const share = createShare({ session, lucraOrigin: lucraOrigin(config) });
     const present = createPresent({
         session,
         auth,
@@ -59,7 +61,11 @@ export function createClient(config, deps) {
             getIdentityToken: api.auth.getIdentityToken,
         },
         tournaments: api.tournaments,
-        matchups: { ...api.matchups, watch: watch.watch },
+        matchups: {
+            ...api.matchups,
+            watch: watch.watch,
+            setShareUrlHandler: share.setShareUrlHandler,
+        },
         achievements: api.achievements,
         rewards: api.rewards,
         minigames: api.minigames,
@@ -86,6 +92,7 @@ export function createClient(config, deps) {
             destroyed = true;
             present.destroy();
             watch.destroy();
+            share.destroy();
             api.destroy();
             auth.destroy();
             events.clear();

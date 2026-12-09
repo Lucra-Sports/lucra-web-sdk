@@ -14,12 +14,14 @@ import {
 import { createPresent, type Present } from "./present.js";
 import { createWithRemediation } from "./remediate.js";
 import { DEFAULT_TIMEOUTS, createSession, type Timeouts } from "./session.js";
+import { createShare } from "./share.js";
 import type {
   LucraAuthState,
   LucraClientConfig,
   LucraHeadlessEventMap,
   LucraMatchupWatch,
   LucraMatchupWatchHandlers,
+  LucraShareUrlHandler,
 } from "./types.js";
 import { HOME_PATH, buildUrl, lucraOrigin, type UrlContext } from "./url.js";
 import { createWatch } from "./watch.js";
@@ -36,6 +38,9 @@ export type LucraHeadlessClient = {
   tournaments: Api["tournaments"];
   matchups: Api["matchups"] & {
     watch(matchupId: string, handlers: LucraMatchupWatchHandlers): LucraMatchupWatch;
+    // Sets the link Lucra shows when the user shares a matchup, in place of any
+    // earlier handler. Returns the function that removes it.
+    setShareUrlHandler(handler: LucraShareUrlHandler): () => void;
   };
   achievements: Api["achievements"];
   rewards: Api["rewards"];
@@ -91,6 +96,7 @@ export function createClient(
   const activity: Activity = { screenOpen: false };
   const api = createApi({ session, auth, activity, requestMs: timeouts.requestMs });
   const watch = createWatch({ session });
+  const share = createShare({ session, lucraOrigin: lucraOrigin(config) });
   const present = createPresent({
     session,
     auth,
@@ -118,7 +124,11 @@ export function createClient(
       getIdentityToken: api.auth.getIdentityToken,
     },
     tournaments: api.tournaments,
-    matchups: { ...api.matchups, watch: watch.watch },
+    matchups: {
+      ...api.matchups,
+      watch: watch.watch,
+      setShareUrlHandler: share.setShareUrlHandler,
+    },
     achievements: api.achievements,
     rewards: api.rewards,
     minigames: api.minigames,
@@ -144,6 +154,7 @@ export function createClient(
       destroyed = true;
       present.destroy();
       watch.destroy();
+      share.destroy();
       api.destroy();
       auth.destroy();
       events.clear();
