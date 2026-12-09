@@ -37,6 +37,8 @@ export function createShare({ session, lucraOrigin }: { session: Session; lucraO
 
   return {
     setShareUrlHandler(handler) {
+      // Like watch(), keep nothing once the client is destroyed.
+      if (session.status() === "destroyed") return () => {};
       const entry = { handler };
       current = entry;
       return () => {

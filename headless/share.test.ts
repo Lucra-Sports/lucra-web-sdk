@@ -132,6 +132,19 @@ describe("lucra.matchups.setShareUrlHandler", () => {
     expect(replies(frame)).toEqual([]);
   });
 
+  it("keeps no handler set after destroy, and its remover does nothing", async () => {
+    const { frame, client } = setup();
+    client.destroy();
+    const handler = mock(() => "https://host.example/m1");
+    const remove = client.matchups.setShareUrlHandler(handler);
+    expect(remove).toBeInstanceOf(Function);
+    remove();
+    ask(frame);
+    await tick();
+    expect(handler).not.toHaveBeenCalled();
+    expect(replies(frame)).toEqual([]);
+  });
+
   it("ignores an ask with no matchupId", async () => {
     const { frame, client } = setup();
     const handler = mock(() => "https://host.example/m");
