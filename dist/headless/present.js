@@ -196,6 +196,7 @@ export function createPresent(options) {
                 const tellPresentation = () => {
                     const body = {
                         presentation: shownAs,
+                        screen: screen.name,
                         safeAreaInsetBottom: frame.safeAreaInsetBottom(),
                     };
                     session.post(MessageTypeToLucraClient.presentation, body);
@@ -247,6 +248,21 @@ export function createPresent(options) {
                             finish({ result });
                     }));
                 }
+                // Lucra says how the screen ended. A screen with its own completion
+                // message keeps taking its result from it, because that result carries
+                // data, so here it only exits.
+                cleanups.push(session.on(LucraClientMessageType.presentationEnded, (data) => {
+                    const ended = data;
+                    if (ended?.screen !== screen.name)
+                        return;
+                    if (ended.outcome === "exit")
+                        handle.dismiss("exit");
+                    else if (ended.outcome === "completed" && !completeOn) {
+                        const result = completed?.(data) ?? null;
+                        if (result !== null)
+                            finish({ result });
+                    }
+                }));
                 // Lucra sends its content's height each time it changes. Only a sheet
                 // uses it.
                 cleanups.push(session.on(LucraClientMessageType.contentHeight, (data) => {

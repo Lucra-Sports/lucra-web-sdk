@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [v1.33.0]
+
+### Added
+
+- **Preview:** the `presentation` message carries `screen`, the screen on show: the name of its `lucra.present` method, or `"minigame"`. New optional field `LucraPresentationBody.screen` and new type `LucraPresentationScreen`. A Lucra that does not read it is unaffected.
+- **Preview:** new message type `presentationEnded`, which Lucra sends to say how the screen on show ended, and new type `LucraPresentationEndedBody` (`{ screen, outcome }`). The headless client ignores one for another screen. With `outcome: "exit"`, the screen closes as it does with Lucra's exit control, `{ status: "dismissed", reason: "exit" }`. With `outcome: "completed"`, `lucra.present.withdraw()`, `profile()`, and `wallet()` resolve `{ status: "completed" }`. The other screens keep taking their result from Lucra's existing messages, so a login still carries its `user` and a game its `sessionId`. `withdraw()` can now resolve `"completed"` when the withdrawal settles, on a Lucra environment that reports it. Where Lucra does not send `presentationEnded`, every screen works as before. See [Showing a Lucra screen](3.0_headless_client.md#showing-a-lucra-screen).
+
 ## [v1.32.0]
 
 ### Added

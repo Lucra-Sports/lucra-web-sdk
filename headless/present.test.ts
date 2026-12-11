@@ -1192,6 +1192,7 @@ describe("createPresent: presentation", () => {
       // Without its own, the client's.
       expect(frame.lastPosted("presentation")?.body).toEqual({
         presentation: presentation ?? "sheet",
+        screen: "profile",
         safeAreaInsetBottom: 34,
       });
     }
@@ -1209,6 +1210,7 @@ describe("createPresent: presentation", () => {
     expect(count(frame, "presentation")).toBe(1);
     expect(frame.lastPosted("presentation")?.body).toEqual({
       presentation: "sheet",
+      screen: "wallet",
       safeAreaInsetBottom: 34,
     });
     frame.bottomInset = 20;
@@ -1216,6 +1218,7 @@ describe("createPresent: presentation", () => {
     expect(count(frame, "presentation")).toBe(2);
     expect(frame.lastPosted("presentation")?.body).toEqual({
       presentation: "sheet",
+      screen: "wallet",
       safeAreaInsetBottom: 20,
     });
     frame.deliver("exitLucra", true);
@@ -1231,7 +1234,7 @@ describe("createPresent: presentation", () => {
     await tick();
     frame.deliver("initialized", { success: true });
     expect(count(frame, "presentation")).toBe(2);
-    expect(frame.lastPosted("presentation")?.body).toEqual({ presentation: "sheet", safeAreaInsetBottom: 0 });
+    expect(frame.lastPosted("presentation")?.body).toEqual({ presentation: "sheet", screen: "profile", safeAreaInsetBottom: 0 });
     frame.deliver("contentHeight", { height: 412 });
     expect(frame.contentHeights).toEqual([412]);
     present.dismiss();
@@ -1250,7 +1253,7 @@ describe("createPresent: presentation", () => {
     expect(count(loggedOut.frame, "presentation")).toBe(0);
     await connectLoggedOut(loggedOut.frame);
     expect(loggedOut.frame.presentations).toEqual(["sheet"]);
-    expect(loggedOut.frame.lastPosted("presentation")?.body).toEqual({ presentation: "sheet", safeAreaInsetBottom: 0 });
+    expect(loggedOut.frame.lastPosted("presentation")?.body).toEqual({ presentation: "sheet", screen: "login", safeAreaInsetBottom: 0 });
     loggedOut.present.dismiss();
     await login;
 
@@ -1262,13 +1265,13 @@ describe("createPresent: presentation", () => {
     const types: string[] = frame.posted.map((message) => message.type);
     expect(types.indexOf("presentation")).toBeGreaterThanOrEqual(0);
     expect(types.indexOf("presentation")).toBeLessThan(types.indexOf("presentMinigameRequest"));
-    expect(frame.lastPosted("presentation")?.body).toEqual({ presentation: "sheet", safeAreaInsetBottom: 0 });
+    expect(frame.lastPosted("presentation")?.body).toEqual({ presentation: "sheet", screen: "minigame", safeAreaInsetBottom: 0 });
     frame.answer("presentMinigameRequest", "presentMinigameResponse", { sessionId: "s1", matchupId: null });
     await tick();
     // And again once it shows.
     expect(frame.presentations).toEqual(["sheet"]);
     expect(count(frame, "presentation")).toBe(2);
-    expect(frame.lastPosted("presentation")?.body).toEqual({ presentation: "sheet", safeAreaInsetBottom: 0 });
+    expect(frame.lastPosted("presentation")?.body).toEqual({ presentation: "sheet", screen: "minigame", safeAreaInsetBottom: 0 });
     present.dismiss();
     await game;
   });
@@ -1325,6 +1328,134 @@ describe("createPresent: presentation", () => {
       expect(activity.screenOpen).toBe(false);
     });
   }
+});
+
+describe("createPresent: presentationEnded", () => {
+  const PAGES = ["withdraw", "profile", "wallet"] as const;
+  const HOME = { pathname: `/app/headless?${PARENT}` };
+  const ended = (frame: FakeFrame, screen: unknown, outcome: unknown) =>
+    frame.deliver("presentationEnded", { screen, outcome });
+
+  // Shows a screen and waits until it is on show. A login needs Lucra to start
+  // at its login page; a minigame needs its start answered.
+  async function show(name: (typeof PAGES)[number] | "demographics" | "kyc" | "locationGrant" | "login" | "minigame") {
+    const ctx = setup();
+    const { frame, present } = ctx;
+    if (name === "login") await connectLoggedOut(frame);
+    else await connectLoggedIn(frame);
+    const shown =
+      name === "minigame"
+        ? present.minigame({ gameId: "g1", mode: "practice" })
+        : present[name]();
+    await tick();
+    if (name === "login") await connectLoggedOut(frame);
+    if (name === "minigame") {
+      frame.answer("presentMinigameRequest", "presentMinigameResponse", { sessionId: "s1", matchupId: null });
+      await tick();
+    }
+    expect(present.getState().screen).toBe(name);
+    return { ...ctx, shown, seen: track(shown) };
+  }
+
+  for (const name of PAGES) {
+    it(`completes ${name} on "completed" and sends Lucra home`, async () => {
+      const { frame, present, shown } = await show(name);
+      ended(frame, name, "completed");
+      expect(await shown).toEqual({ status: "completed" });
+      expect(frame.overlayOpen).toBe(false);
+      expect(present.getState().screen).toBeNull();
+      expect(frame.lastPosted("navigate")?.body).toEqual(HOME);
+    });
+
+    it(`without it, ${name} still ends only on exitLucra`, async () => {
+      const { frame, shown, seen } = await show(name);
+      await tick();
+      expect(seen.settled).toBe(false);
+      expect(frame.overlayOpen).toBe(true);
+      frame.deliver("exitLucra", true);
+      expect(await shown).toEqual({ status: "dismissed", reason: "exit" });
+    });
+  }
+
+  for (const name of [...PAGES, "demographics", "kyc", "locationGrant", "login", "minigame"] as const) {
+    it(`closes ${name} on "exit" as exitLucra does`, async () => {
+      const { frame, shown } = await show(name);
+      ended(frame, name, "exit");
+      const result = await shown;
+      expect(result).toMatchObject({ status: "dismissed", reason: "exit" });
+      expect(frame.overlayOpen).toBe(false);
+    });
+  }
+
+  it("ignores one for another screen, or with no screen or a bad outcome", async () => {
+    const { frame, shown, seen } = await show("withdraw");
+    ended(frame, "profile", "completed");
+    ended(frame, "profile", "exit");
+    ended(frame, undefined, "exit");
+    ended(frame, "withdraw", "closed");
+    ended(frame, "withdraw", undefined);
+    frame.deliver("presentationEnded", null);
+    frame.deliver("presentationEnded", "withdraw");
+    await tick();
+    expect(seen.settled).toBe(false);
+    expect(frame.overlayOpen).toBe(true);
+    ended(frame, "withdraw", "completed");
+    expect(await shown).toEqual({ status: "completed" });
+  });
+
+  it("does not let \"completed\" replace the result of a screen with its own completion message", async () => {
+    const cases = [
+      ["demographics", "demographicComplete", null, { status: "completed" }],
+      ["kyc", "kycComplete", null, { status: "completed" }],
+      ["locationGrant", "locationGranted", null, { status: "completed" }],
+      ["login", "loginSuccess", USER, { status: "completed", user: USER }],
+      ["minigame", "minigameClosed", { sessionId: "s1" }, { status: "completed", sessionId: "s1", matchupId: null }],
+    ] as const;
+    for (const [name, completeOn, data, expected] of cases) {
+      const { frame, shown, seen } = await show(name);
+      ended(frame, name, "completed");
+      await tick();
+      expect(seen.settled).toBe(false);
+      expect(frame.overlayOpen).toBe(true);
+      frame.deliver(completeOn, data);
+      expect(await shown).toEqual(expected);
+    }
+  });
+
+  for (const outcome of ["completed", "exit"] as const) {
+    it(`resolves once, from "${outcome}", when exitLucra follows at once`, async () => {
+      const { frame, shown } = await show("withdraw");
+      const homes = count(frame, "navigate");
+      ended(frame, "withdraw", outcome);
+      frame.deliver("exitLucra", true);
+      expect(await shown).toEqual(
+        outcome === "completed" ? { status: "completed" } : { status: "dismissed", reason: "exit" }
+      );
+      expect(count(frame, "navigate")).toBe(homes + 1);
+    });
+  }
+
+  // Why Lucra sends presentationEnded first: whichever message arrives first decides.
+  it("resolves as an exit when exitLucra arrives before \"completed\"", async () => {
+    const { frame, shown } = await show("withdraw");
+    frame.deliver("exitLucra", true);
+    ended(frame, "withdraw", "completed");
+    expect(await shown).toEqual({ status: "dismissed", reason: "exit" });
+  });
+
+  it("is not heard once the screen has closed, or by the screen that replaced it", async () => {
+    const { frame, present, shown } = await show("withdraw");
+    present.dismiss();
+    expect(await shown).toEqual({ status: "dismissed", reason: "dismissed" });
+    const next = track(present.profile());
+    await tick();
+    ended(frame, "withdraw", "completed");
+    ended(frame, "withdraw", "exit");
+    await tick();
+    expect(next.settled).toBe(false);
+    expect(frame.overlayOpen).toBe(true);
+    present.dismiss();
+  });
 });
 
 describe("createPresent: state", () => {
