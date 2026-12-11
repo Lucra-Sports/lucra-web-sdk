@@ -50,7 +50,8 @@ export declare enum LucraClientMessageType {
     userMatchupsByTypeStatusResponse = "userMatchupsByTypeStatusResponse",
     minigamesResponse = "minigamesResponse",
     presentMinigameResponse = "presentMinigameResponse",
-    minigameClosed = "minigameClosed"
+    minigameClosed = "minigameClosed",
+    presentationEnded = "presentationEnded"
 }
 export declare enum MessageTypeToLucraClient {
     achievementsRequest = "achievementsRequest",
@@ -97,7 +98,13 @@ export type LucraNavigateRequest = {
 };
 export type LucraPresentationBody = {
     presentation: "fullScreen" | "modal" | "sheet";
+    screen?: LucraPresentationScreen;
     safeAreaInsetBottom: number;
+};
+export type LucraPresentationScreen = "login" | "demographics" | "kyc" | "locationGrant" | "withdraw" | "profile" | "wallet" | "minigame";
+export type LucraPresentationEndedBody = {
+    screen: LucraPresentationScreen;
+    outcome: "completed" | "exit";
 };
 export type LucraAvailableRewards = {
     rewards: LucraReward[];

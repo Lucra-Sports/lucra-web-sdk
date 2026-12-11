@@ -57,6 +57,7 @@ export var LucraClientMessageType;
     LucraClientMessageType["minigamesResponse"] = "minigamesResponse";
     LucraClientMessageType["presentMinigameResponse"] = "presentMinigameResponse";
     LucraClientMessageType["minigameClosed"] = "minigameClosed";
+    LucraClientMessageType["presentationEnded"] = "presentationEnded";
 })(LucraClientMessageType || (LucraClientMessageType = {}));
 export var MessageTypeToLucraClient;
 (function (MessageTypeToLucraClient) {

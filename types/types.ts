@@ -64,6 +64,7 @@ export enum LucraClientMessageType {
   minigamesResponse = "minigamesResponse",
   presentMinigameResponse = "presentMinigameResponse",
   minigameClosed = "minigameClosed",
+  presentationEnded = "presentationEnded",
 }
 
 export enum MessageTypeToLucraClient {
@@ -116,11 +117,33 @@ export type LucraNavigateRequest = {
 // headless LucraPresentation is this union.
 export type LucraPresentationBody = {
   presentation: "fullScreen" | "modal" | "sheet";
+  // The screen on show. Optional for Lucra's sake: versions before v1.33.0 send none.
+  screen?: LucraPresentationScreen;
   // The page's bottom safe area inset in CSS pixels, 0 when the page reports
   // none. iOS reports one only when the page's viewport meta has
   // viewport-fit=cover. A frame gets no inset of its own, so as a sheet Lucra
   // leaves this much room below its content, in its own colors.
   safeAreaInsetBottom: number;
+};
+
+// A screen the headless client shows in the page: its lucra.present method.
+export type LucraPresentationScreen =
+  | "login"
+  | "demographics"
+  | "kyc"
+  | "locationGrant"
+  | "withdraw"
+  | "profile"
+  | "wallet"
+  | "minigame";
+// Sent by Lucra when the screen on show ends. The headless client ignores it
+// for any other screen. "exit" closes the screen like exitLucra. "completed"
+// completes it, except for a screen that already completes on its own message.
+// Lucra sends it before any exitLucra for the same ending, because the first of
+// the two to arrive decides the result.
+export type LucraPresentationEndedBody = {
+  screen: LucraPresentationScreen;
+  outcome: "completed" | "exit";
 };
 
 export type LucraAvailableRewards = {
