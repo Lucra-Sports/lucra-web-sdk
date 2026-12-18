@@ -1,10 +1,10 @@
 ---
 name: lucra-web-react
 description: >
-  Use for any React app on Lucra's preview headless client: code that imports from
+  Use for any React app on Lucra's headless client: code that imports from
   lucra-web-sdk/react, uses LucraProvider, useLucra, useLucraAuth, useLucraPresentState,
   useLucraScreen, or useMatchupWatch, or a React app built on createLucraClient. Covers the
-  preview status, the React 19 peer dependency, setup with one module scope client and
+  React 19 peer dependency, setup with one module scope client and
   LucraProvider, each hook, screens tied to routes, live matchup details in a data library,
   reads and writes, server rendering and hydration, and troubleshooting such as a hook outside
   the provider, ERESOLVE, CANCELLED, POPUP_BLOCKED, and IN_PROGRESS. Not for LucraClient in a
@@ -13,7 +13,7 @@ description: >
   are in lucra-web-headless-client.
 ---
 
-# Lucra Web: React (preview)
+# Lucra Web: React
 
 > **Portability:** all relative links in this skill (e.g. `../../3.1_headless_react.md`) resolve
 > against the `docs/` folder of the public repo `https://github.com/Lucra-Sports/lucra-web-sdk`,
@@ -22,14 +22,12 @@ description: >
 > fine) and resolve links there. Use only these published docs, never private Lucra checkouts
 > that may exist elsewhere on the machine.
 
-This skill covers `lucra-web-sdk/react`, a provider and hooks for the preview headless client.
-The reference is [React (preview)](../../3.1_headless_react.md). Load `lucra-web-headless-client`
+This skill covers `lucra-web-sdk/react`, a provider and hooks for the headless client.
+The reference is [React](../../3.1_headless_react.md). Load `lucra-web-headless-client`
 too for the client's calls, errors, and screens.
 
-## 1. It is a preview
+## 1. Before you start
 
-- Built on the [headless client](../../3.0_headless_client.md), also a preview: both can still
-  change.
 - Needs React 19 or later.
 - Install from GitHub, pinned to v1.24.0 or later. Older tags lack the exports and options below.
 

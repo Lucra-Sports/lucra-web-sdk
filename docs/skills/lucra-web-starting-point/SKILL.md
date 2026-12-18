@@ -2,8 +2,8 @@
 name: lucra-web-starting-point
 description: >
   Start here for any Lucra Web/JavaScript SDK integration task that uses LucraClient. For a new
-  integration, use LucraClient unless the user asks for the preview headless client. For the
-  preview headless client (createLucraClient from lucra-web-sdk/headless), load
+  integration, use LucraClient unless the user asks for the headless client. For the
+  headless client (createLucraClient from lucra-web-sdk/headless), load
   lucra-web-headless-client instead, and lucra-web-react for its React wrapper
   (lucra-web-sdk/react). To migrate an app from LucraClient to the headless client, load
   lucra-web-migrate-to-headless-client. Covers setting up the SDK, initializing
@@ -36,9 +36,9 @@ You are integrating Lucra's Web SDK (`lucra-web-sdk`): an iframe-embedding JavaS
 
 | You want to… | Go to |
 |---|---|
-| Use the preview headless client (`createLucraClient` from `lucra-web-sdk/headless`) | Load the skill `lucra-web-headless-client` and see [Headless client (preview)](../../3.0_headless_client.md). It is a separate client: it cannot share a page with `LucraClient`, and the rest of this skill does not apply to it |
-| Move an existing `LucraClient` app to the preview headless client | Load the skill `lucra-web-migrate-to-headless-client` and see [Coming from LucraClient](../../3.0_headless_client.md#coming-from-lucraclient). The rest of this skill does not apply to the migrated app |
-| Build a React app on the preview headless client with `lucra-web-sdk/react` | Load the skill `lucra-web-react` and see [React (preview)](../../3.1_headless_react.md). It needs React 19 or later. The rest of this skill does not apply to it either |
+| Use the headless client (`createLucraClient` from `lucra-web-sdk/headless`) | Load the skill `lucra-web-headless-client` and see [Headless client](../../3.0_headless_client.md). It is a separate client: it cannot share a page with `LucraClient`, and the rest of this skill does not apply to it |
+| Move an existing `LucraClient` app to the headless client | Load the skill `lucra-web-migrate-to-headless-client` and see [Coming from LucraClient](../../3.0_headless_client.md#coming-from-lucraclient). The rest of this skill does not apply to the migrated app |
+| Build a React app on the headless client with `lucra-web-sdk/react` | Load the skill `lucra-web-react` and see [React](../../3.1_headless_react.md). It needs React 19 or later. The rest of this skill does not apply to it either |
 | Install / project setup | [Project Setup](../../1.0_project_setup.md) |
 | Initialize the client | [Initialize LucraClient](../../1.2_initialize_client.md) |
 | Open Lucra screens (flows) | [Lucra Flows](../../1.3_lucraflows.md) |

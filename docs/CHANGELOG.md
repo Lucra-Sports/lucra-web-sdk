@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [v1.33.0]
+
+### Changed
+
+- The headless client, `createLucraClient` from `lucra-web-sdk/headless`, and its React wrapper, `lucra-web-sdk/react`, are no longer a preview. The docs and the agent skills drop the preview label, and "Limits of the preview" is now [Limits](3.0_headless_client.md#limits). Your code does not change.
+
 ## [v1.32.0]
 
 ### Added
@@ -103,7 +109,7 @@
 
 ### Changed
 
-- **Preview:** the `container` option of `createLucraClient` is removed. Lucra screens show full screen, as a modal, or as a sheet: set `presentation` on the client or on a call. JavaScript code that still passes `container` has it ignored, and screens cover the page. To close a screen that has no exit control, call `lucra.present.dismiss()` or abort the call's `signal`. See [Limits of the preview](3.0_headless_client.md#limits-of-the-preview).
+- **Preview:** the `container` option of `createLucraClient` is removed. Lucra screens show full screen, as a modal, or as a sheet: set `presentation` on the client or on a call. JavaScript code that still passes `container` has it ignored, and screens cover the page. To close a screen that has no exit control, call `lucra.present.dismiss()` or abort the call's `signal`. See [Limits](3.0_headless_client.md#limits).
 
 ## [v1.21.0]
 

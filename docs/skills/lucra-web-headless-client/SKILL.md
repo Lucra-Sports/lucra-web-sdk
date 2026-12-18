@@ -1,10 +1,10 @@
 ---
 name: lucra-web-headless-client
 description: >
-  Use for any work with Lucra's preview headless client: code that imports createLucraClient
+  Use for any work with Lucra's headless client: code that imports createLucraClient
   from lucra-web-sdk/headless, uses its client (lucra.auth, lucra.tournaments, lucra.matchups,
   lucra.present, LucraError). To migrate LucraClient code to it, also load
-  lucra-web-migrate-to-headless-client. Covers the preview status,
+  lucra-web-migrate-to-headless-client. Covers install,
   setup and config, how calls wait and fail, showing Lucra screens full screen, as a modal, or
   as a sheet, Add Funds, Games You Play create, accept, and cancel, identity tokens that prove
   the user to the app's own server, and troubleshooting codes
@@ -15,7 +15,7 @@ description: >
   for that.
 ---
 
-# Lucra Web: Headless Client (preview)
+# Lucra Web: Headless Client
 
 > **Portability:** all relative links in this skill (e.g. `../../3.0_headless_client.md`) resolve
 > against the `docs/` folder of the public repo `https://github.com/Lucra-Sports/lucra-web-sdk`,
@@ -24,20 +24,19 @@ description: >
 > fine) and resolve links there. Use only these published docs, never private Lucra checkouts
 > that may exist elsewhere on the machine.
 
-This skill is the mental model for the preview headless client, `createLucraClient` from
+This skill is the mental model for the headless client, `createLucraClient` from
 `lucra-web-sdk/headless`. The reference is
-[Headless client (preview)](../../3.0_headless_client.md). For a new integration, use
-`LucraClient` unless the user asks for the preview headless client. This skill stands alone: do
+[Headless client](../../3.0_headless_client.md). For a new integration, use
+`LucraClient` unless the user asks for the headless client. This skill stands alone: do
 not load the `LucraClient` skills or reuse `LucraClient` patterns (`initialize`, `open()`,
 `ready`, `dialog()`, `client.api.*`). To migrate, load the skill
 `lucra-web-migrate-to-headless-client`, which follows
 [Coming from LucraClient](../../3.0_headless_client.md#coming-from-lucraclient) and removes every
 `LucraClient` call: the two cannot share a page. `LucraClient`, the root `lucra-web-sdk` export,
-is unchanged by the preview.
+is unchanged by the headless client.
 
-## 1. It is a preview
+## 1. Before you start
 
-- Its API can still change while it is a preview.
 - The SDK is not on npm. Install it from GitHub, pinned to a tag or commit that includes
   `lucra-web-sdk/headless`: `"lucra-web-sdk": "github:Lucra-Sports/lucra-web-sdk#<tag or commit>"`.
 - Before building, ask your Lucra contact to confirm your Lucra environment supports the
@@ -380,7 +379,7 @@ their calls are `LucraClient` calls.
 ## 8. React
 
 - **Use `lucra-web-sdk/react` in a React app, and load the skill `lucra-web-react` for it.** See
-  [React (preview)](../../3.1_headless_react.md). The `useSyncExternalStore` and `signal` bullets
+  [React](../../3.1_headless_react.md). The `useSyncExternalStore` and `signal` bullets
   below are for apps that do not use it.
 - **Read auth with `useSyncExternalStore`.** For a client created at module scope, define these
   at module scope too:
@@ -421,7 +420,7 @@ their calls are `LucraClient` calls.
 | The login window is stuck on a blank `/authorize/resume` page | The hidden frame was removed or reloaded while the window was open: `lucra.destroy()` from a focus, visibility, or polling handler, or a `login()` with a different `phoneNumber` | Create the client once and keep it. Call `destroy()` only when your user changes, and keep `phoneNumber` the same. See [Keep the Lucra frame while the user logs in](../../3.0_headless_client.md#keep-the-lucra-frame-while-the-user-logs-in) |
 | `lucra.on(...)` never fires after your call | Events report what the user did inside a Lucra screen, never your own calls | Use the resolved promise |
 | `lucra-web-sdk/headless` cannot be resolved | The installed tag or commit predates the headless client, or the bundler does not read the `exports` field (webpack 4, for example) | Pin a tag or commit that includes it. For the bundler, alias `lucra-web-sdk/headless` to `lucra-web-sdk/dist/headless/index.js` |
-| Old behavior after installing a new preview build | The dev server still serves its cached copy of the old build | Restart the dev server with its dependency cache cleared (for Vite, `--force`, or delete `node_modules/.vite`) |
+| Old behavior after installing a new build | The dev server still serves its cached copy of the old build | Restart the dev server with its dependency cache cleared (for Vite, `--force`, or delete `node_modules/.vite`) |
 
 ## Reference
 
@@ -436,4 +435,4 @@ their calls are `LucraClient` calls.
 - [Share links](../../3.0_headless_client.md#share-links)
 - [Events](../../3.0_headless_client.md#events)
 - [Cleaning up](../../3.0_headless_client.md#cleaning-up)
-- [Limits of the preview](../../3.0_headless_client.md#limits-of-the-preview)
+- [Limits](../../3.0_headless_client.md#limits)
