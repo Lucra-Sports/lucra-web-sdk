@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [v1.33.0]
+
+### Changed
+
+- The headless client, `createLucraClient` from `lucra-web-sdk/headless`, and its React wrapper, `lucra-web-sdk/react`, are no longer a preview. The docs and the agent skills drop the preview label, and "Limits of the preview" is now [Limits](3.0_headless_client.md#limits). Your code does not change.
+
 ## [v1.32.0]
 
 ### Added
