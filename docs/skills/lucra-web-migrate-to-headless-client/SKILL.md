@@ -1,7 +1,7 @@
 ---
 name: lucra-web-migrate-to-headless-client
 description: >
-  Use to migrate, switch, upgrade, or move a web app from LucraClient to Lucra's preview headless
+  Use to migrate, switch, upgrade, or move a web app from LucraClient to Lucra's headless
   client: code that uses LucraClient.initialize, LucraClient.getInstance, client.open,
   client.ready, client.dialog(), client.popup(), client.redirect(), client.api.*, or client.on,
   when the goal is createLucraClient from lucra-web-sdk/headless or the React wrapper
@@ -12,7 +12,7 @@ description: >
   a new headless integration with no LucraClient code: load lucra-web-headless-client for that.
 ---
 
-# Lucra Web: Migrate from LucraClient to the headless client (preview)
+# Lucra Web: Migrate from LucraClient to the headless client
 
 > **Portability:** all relative links in this skill (e.g. `../../3.0_headless_client.md`) resolve
 > against the `docs/` folder of the public repo `https://github.com/Lucra-Sports/lucra-web-sdk`,
@@ -27,7 +27,6 @@ skill gives the order of work and what a rename alone gets wrong.
 
 ## Before you start
 
-- The headless client is a preview: its API can still change.
 - Pick the `lucra-web-sdk` tag to move to: v1.26.0 or later, ideally the latest release. Read
   the [changelog](../../CHANGELOG.md) between the app's tag and that one, for what it needs from
   the Lucra environment and for changes to types the app still uses.
@@ -312,7 +311,7 @@ never match. Replace every one from the step 1 list with `isLucraError(error)` a
 ## Reference
 
 - [Coming from LucraClient](../../3.0_headless_client.md#coming-from-lucraclient)
-- [Headless client (preview)](../../3.0_headless_client.md)
-- [React (preview)](../../3.1_headless_react.md)
-- [Limits of the preview](../../3.0_headless_client.md#limits-of-the-preview)
+- [Headless client](../../3.0_headless_client.md)
+- [React](../../3.1_headless_react.md)
+- [Limits](../../3.0_headless_client.md#limits)
 - [Changelog](../../CHANGELOG.md)

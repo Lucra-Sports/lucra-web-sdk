@@ -103,7 +103,7 @@
 
 ### Changed
 
-- **Preview:** the `container` option of `createLucraClient` is removed. Lucra screens show full screen, as a modal, or as a sheet: set `presentation` on the client or on a call. JavaScript code that still passes `container` has it ignored, and screens cover the page. To close a screen that has no exit control, call `lucra.present.dismiss()` or abort the call's `signal`. See [Limits of the preview](3.0_headless_client.md#limits-of-the-preview).
+- **Preview:** the `container` option of `createLucraClient` is removed. Lucra screens show full screen, as a modal, or as a sheet: set `presentation` on the client or on a call. JavaScript code that still passes `container` has it ignored, and screens cover the page. To close a screen that has no exit control, call `lucra.present.dismiss()` or abort the call's `signal`. See [Limits](3.0_headless_client.md#limits).
 
 ## [v1.21.0]
 

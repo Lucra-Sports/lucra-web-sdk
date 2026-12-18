@@ -2,7 +2,7 @@
 name: lucra-web-headless
 description: >
   Understand LucraClient's headless surface on Web (client.api.*) before writing code against it.
-  Not for the preview headless client (createLucraClient from lucra-web-sdk/headless): load
+  Not for the headless client (createLucraClient from lucra-web-sdk/headless): load
   lucra-web-headless-client for that instead. Covers fetching tournaments,
   leaderboards, achievements, or Games You Play (GYP) matchups into your own UI, joining tournaments
   or creating, accepting, and canceling GYP matchups programmatically, or debugging api.* calls
@@ -21,7 +21,7 @@ description: >
 > clone the public repo (shallow is fine) and resolve links there. Use only these published docs —
 > never private Lucra checkouts that may exist elsewhere on the machine.
 
-This skill covers `LucraClient`'s `client.api.*` calls. For the preview headless client,
+This skill covers `LucraClient`'s `client.api.*` calls. For the headless client,
 `createLucraClient` from `lucra-web-sdk/headless`, load `lucra-web-headless-client` instead: it is
 a different client, and nothing in this skill applies to it. To move `client.api.*` code to it,
 load `lucra-web-migrate-to-headless-client`.
@@ -147,7 +147,7 @@ write rejections are definite and which leave the outcome unknown:
 Use a [Lucra flow](../../1.3_lucraflows.md) instead when the step *is* Lucra's UI:
 
 - **Login, KYC, demographics, deposits/withdrawals, location grant** — compliance and payment
-  surfaces; `LucraClient` offers no headless equivalents. The preview headless client can
+  surfaces; `LucraClient` offers no headless equivalents. The headless client can
   [submit demographics](../../3.0_headless_client.md#submitting-the-users-demographics) from the
   host's own form.
 - **Gameplay**: the game screens run in Lucra's UI (`dialog().matchupDetails(matchupId)`). GYP
